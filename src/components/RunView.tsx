@@ -51,7 +51,7 @@ export function RunView(props: {
           </IconTile>
           <div className="flex-1 min-w-0">
             <h2 ref={props.headingRef} tabIndex={-1} className="font-black text-[14.5px] m-0 focus:outline-none">
-              {props.done ? 'Finished' : 'Launching'} {nQ} quiz{nQ === 1 ? '' : 'zes'} in {nC} course{nC === 1 ? '' : 's'}
+              {props.done ? 'Finished' : 'Uploading'} {nQ} quiz{nQ === 1 ? '' : 'zes'} in {nC} course{nC === 1 ? '' : 's'}
             </h2>
             <p className="text-xs text-gray-700 m-0">Every quiz is created unpublished.</p>
           </div>
@@ -163,7 +163,7 @@ function Row({ quiz, status, blueprint, course }: { quiz: RunQuiz; status: Cours
             {name}
             <p className="m-0 text-xs text-red-800">
               {status.quizUrl
-                ? `The quiz was created with ${status.added} question${status.added === 1 ? '' : 's'} before this happened. Delete it in Canvas before launching again, or the course will have two copies.`
+                ? `The quiz was created with ${status.added} question${status.added === 1 ? '' : 's'} before this happened. Delete it in Canvas before uploading again, or the course will have two copies.`
                 : 'Nothing was created in this course.'}
             </p>
             <div className="m-0 mt-0.5 text-xs text-red-800">

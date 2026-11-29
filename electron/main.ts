@@ -301,19 +301,19 @@ ipcMain.handle(
     try {
       read = await readQuizzes({ fileId: args.fileId, tabId: args.tabId ?? undefined, refresh: true, level: args.level })
     } catch (err) {
-      return { ok: false as const, message: toUserMessage(err, 'The Google Doc could not be read again before launching.') }
+      return { ok: false as const, message: toUserMessage(err, 'The Google Doc could not be read again before uploading.') }
     }
     if (read.fingerprint !== shownQuizzes.get(args.fileId)) {
       return {
         ok: false as const,
         changed: true as const,
-        message: 'The Google Doc changed since you last read it, so nothing was sent to Canvas. Check the quizzes below, which are the Doc as it is now, then launch again.',
+        message: 'The Google Doc changed since you last read it, so nothing was sent to Canvas. Check the quizzes below, which are the Doc as it is now, then upload again.',
       }
     }
     const list: Array<{ key: string; title: string; engine: QuizEngine; questions: Question[] }> = []
     for (const p of picks) {
       const q = read.quizzes[p.index]
-      if (!q) return { ok: false as const, changed: true as const, message: 'A quiz you chose is no longer in the Doc. Check the quizzes below, then launch again.' }
+      if (!q) return { ok: false as const, changed: true as const, message: 'A quiz you chose is no longer in the Doc. Check the quizzes below, then upload again.' }
       const title = String(p.title ?? '').trim().slice(0, 255)
       if (!title) return { ok: false as const, message: 'Every quiz needs a title. Type one in step 2.' }
       list.push({ key: String(p.index), title, engine: p.engine, questions: q.result.questions.filter((x) => canBuild(x, p.engine)) })

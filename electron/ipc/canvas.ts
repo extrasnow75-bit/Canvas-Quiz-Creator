@@ -165,12 +165,12 @@ export function failureMessage(status: number, detail: string, engine: QuizEngin
     return `Canvas did not let you create quizzes in this course. Check that you are a teacher, designer or course administrator there, or remove the course in step 4.${tail}`
   if (status === 404) {
     return engine === 'new'
-      ? `Canvas could not find New Quizzes in this course. New Quizzes may not be turned on there: go back, choose Classic for this quiz in step 2, and launch again.${tail}`
-      : `Canvas could not find this course. It may have been deleted. Remove it in step 4, then launch again.${tail}`
+      ? `Canvas could not find New Quizzes in this course. New Quizzes may not be turned on there: go back, choose Classic for this quiz in step 2, and upload again.${tail}`
+      : `Canvas could not find this course. It may have been deleted. Remove it in step 4, then upload again.${tail}`
   }
-  if (status === 429) return 'Canvas is busy and asked the app to slow down. Wait a minute, then launch again for this course.'
-  if (status === 400 || status === 422) return `Canvas would not accept this quiz as written. Check the question in the Doc, then launch again for this course. ${ASK_SUPPORT}${tail}`
-  if (status >= 500) return `Canvas is having a problem right now. Wait a few minutes, then launch again for this course.${tail}`
+  if (status === 429) return 'Canvas is busy and asked the app to slow down. Wait a minute, then upload again for this course.'
+  if (status === 400 || status === 422) return `Canvas would not accept this quiz as written. Check the question in the Doc, then upload again for this course. ${ASK_SUPPORT}${tail}`
+  if (status >= 500) return `Canvas is having a problem right now. Wait a few minutes, then upload again for this course.${tail}`
   return `Canvas could not create the quiz. Please try again. ${ASK_SUPPORT}${tail}`
 }
 
@@ -202,7 +202,7 @@ async function createInCourse(args: {
     if (!created.ok) return { state: 'failed', message: failureMessage(created.status, await readError(created), engine), added: 0 }
     const quiz = await readJson<{ id?: number | string; assignment_id?: number | string }>(created)
     const quizId = String(quiz.id ?? quiz.assignment_id ?? '')
-    if (!/^\d+$/.test(quizId)) return { state: 'failed', message: `Canvas created the quiz but did not send back its id, so no questions were added. Find the empty quiz in Canvas, delete it, then launch again. ${ASK_SUPPORT}`, added: 0 }
+    if (!/^\d+$/.test(quizId)) return { state: 'failed', message: `Canvas created the quiz but did not send back its id, so no questions were added. Find the empty quiz in Canvas, delete it, then upload again. ${ASK_SUPPORT}`, added: 0 }
     quizUrl =
       engine === 'classic'
         ? `${origin}/courses/${courseId}/quizzes/${quizId}`

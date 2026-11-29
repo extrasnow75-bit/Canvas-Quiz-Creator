@@ -147,7 +147,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
   const [run, setRun] = useState<{ jobId: string; quizzes: RunQuiz[]; courses: CourseChoice[]; statuses: Record<string, CourseRunStatus>; done: boolean; stopping: boolean } | null>(null)
   const [runError, setRunError] = useState<string | null>(null)
   const [launching, setLaunching] = useState(false)
-  /** "title|engine|courseId" for every quiz created (even partly) this session: Launch warns before making it twice. */
+  /** "title|engine|courseId" for every quiz created (even partly) this session: Upload to Canvas warns before making it twice. */
   const [created, setCreated] = useState<string[]>([])
   const [dupConfirm, setDupConfirm] = useState<string | null>(null)
   const resultsRef = useRef<HTMLHeadingElement>(null)
@@ -406,7 +406,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
     const repeats = picks.filter((p) => courses.some((c) => created.includes(`${p.title}|${p.engine}|${c.id}`)))
     if (repeats.length > 0 && !confirmedDuplicate) {
       setDupConfirm(
-        `${repeats.length === 1 ? `“${repeats[0].title}” was` : `${plural(repeats.length, 'quiz', 'quizzes')} were`} already created in ${repeats.length === 1 ? 'some of these courses' : 'some of these courses'} this session. Launching again makes a second copy in each. To add to the courses you have not done yet, untick the others in step 4 first.`,
+        `${repeats.length === 1 ? `“${repeats[0].title}” was` : `${plural(repeats.length, 'quiz', 'quizzes')} were`} already created in ${repeats.length === 1 ? 'some of these courses' : 'some of these courses'} this session. Uploading again makes a second copy in each. To add to the courses you have not done yet, untick the others in step 4 first.`,
       )
       setTimeout(() => document.getElementById(`${id}-dup`)?.focus(), 0)
       return
@@ -443,7 +443,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
         setRun((r) => (r ? { ...r, statuses: { ...r.statuses, ...finished } } : r))
       }
     } catch (err) {
-      setRunError(err instanceof Error ? cleanErrorMessage(err.message) : 'Something went wrong while creating the quizzes. Check each course in Canvas before launching again.')
+      setRunError(err instanceof Error ? cleanErrorMessage(err.message) : 'Something went wrong while creating the quizzes. Check each course in Canvas before uploading again.')
     } finally {
       setLaunching(false)
       setRun((r) => (r && r.jobId === jobId ? { ...r, done: true } : r))
@@ -486,7 +486,8 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
   const busy = docBusy || reformatBusy !== null || launching
   const setPlan = (i: number, patch: Partial<Plan>) => setPlans((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)))
   const launchEngines = [...new Set(chosen.map((q) => plans[quizzes.indexOf(q)]?.engine))]
-  const launchLabel = `Launch ${chosen.length > 1 ? plural(chosen.length, 'quiz', 'quizzes') : launchEngines[0] === 'classic' ? 'Classic Quiz' : 'New Quiz'}${courses.length ? ` in ${plural(courses.length, 'course')}` : ''}`
+  // The counts are in the Ready to upload card just above.
+  const launchLabel = 'Upload to Canvas'
 
   return (
     <div className="space-y-3.5">
@@ -834,7 +835,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
       {/* What Launch will do, in one place, so nothing has to be remembered from steps 1 to 4. */}
       {doc && (
         <section aria-labelledby={`${id}-sum`} className="bg-white border-2 border-gray-300 rounded-2xl p-4">
-          <h2 id={`${id}-sum`} className="m-0 mb-3 text-[15px] font-black text-gray-900">Ready to launch</h2>
+          <h2 id={`${id}-sum`} className="m-0 mb-3 text-[15px] font-black text-gray-900">Ready to upload</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <h3 className="m-0 mb-1.5 text-[11px] font-black tracking-wider text-gray-700">
@@ -882,8 +883,8 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
           {chosen.length > 0 && courses.length > 0 && (
             <p className="m-0 mt-3 pt-3 border-t border-gray-200 text-xs text-gray-700">
               {chosen.length * courses.length === 1
-                ? 'Launch creates 1 unpublished quiz.'
-                : `Launch creates ${chosen.length * courses.length} unpublished quizzes: each quiz in each course.`}
+                ? 'Upload to Canvas creates 1 unpublished quiz.'
+                : `Upload to Canvas creates ${chosen.length * courses.length} unpublished quizzes: each quiz in each course.`}
             </p>
           )}
         </section>
@@ -914,7 +915,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
         {launching ? 'Checking the Doc and starting…' : launchLabel}
       </button>
       <p id={`${id}-launch-why`} className="text-xs text-gray-700 text-center m-0">
-        {unique.length > 0 ? `To launch: ${unique.slice(0, 4).join('; ')}${unique.length > 4 ? '; …' : ''}.` : 'Every quiz is created unpublished, one course at a time. A failure in one does not stop the others.'}
+        {unique.length > 0 ? `To upload: ${unique.slice(0, 4).join('; ')}${unique.length > 4 ? '; …' : ''}.` : 'Every quiz is created unpublished, one course at a time. A failure in one does not stop the others.'}
       </p>
     </div>
   )

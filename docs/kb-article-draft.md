@@ -74,14 +74,14 @@ A Canvas access token acts *as you* in Canvas, across every course you can reach
 
 # **✅What The App Does**
 
-The main screen is four steps, then **Launch**.
+The main screen is four steps, then **Upload to Canvas**.
 
 ## Step 1 · Quiz questions
 
 Choose the Google Doc from the built-in Google Drive list (Recent, My Drive, Shared with me, or search), or paste its link. The app reads the Doc and lists every quiz it finds. **Choose another doc** starts over; **Read again** picks up edits you have made in the Doc since.
 
 * **Several quizzes in one Doc:** the app splits the Doc at the heading level directly above the questions, and each heading becomes a quiz title. A heading that only names a place in the course (such as "[Module #]") under a quiz name, as in the Quiz Questions Extraction Template, is handled.
-* **Tabs:** the app reads one tab at a time. A Doc the app has already tidied opens on its **newest** Reformatted questions or Revised by Gemini tab, and step 1 says which tab it opened. The original questions are still in the **Tab** menu. Quizzes spread across several tabs are launched one tab at a time.
+* **Tabs:** the app reads one tab at a time. A Doc the app has already tidied opens on its **newest** Reformatted questions or Revised by Gemini tab, and step 1 says which tab it opened. The original questions are still in the **Tab** menu. Quizzes spread across several tabs are uploaded one tab at a time.
 
 ## Step 2 · Which kind of quiz?
 
@@ -97,7 +97,7 @@ Step 3 counts the questions that are ready, the problems the app can fix automat
 * **Answer and point changes** are listed separately from formatting changes, because they change what students are graded on. Compare each with the original.
 * **Points for questions with none:** if some questions have no Points line, step 3 offers a number (1 to start with). The automatic fix uses it; leaving it empty leaves those questions for a person.
 * **Answers from formatting:** with no asterisk, a bold, highlighted or underlined choice is marked correct only when it is the only choice that stands out, and the question shows a warning until a person checks it. Green and purple highlights (eCampus workflow colours) are ignored. The full list of what is fixed and what is ignored, with before-and-after examples, is in [Canvas Quiz Creator: How Poor Quiz Formatting Is Fixed](https://docs.google.com/document/d/153Y91yMG7FFzfrkw6O8oQRBavEzxgz9reg-13tpzdpg/edit).
-* **Checked:** on a Reformatted questions tab, each quiz needs its **Checked** tick — a person has compared the reformatted questions with the originals, including every answer and point value the app changed — before it can be launched.
+* **Checked:** on a Reformatted questions tab, each quiz needs its **Checked** tick — a person has compared the reformatted questions with the originals, including every answer and point value the app changed — before it can be uploaded.
 * **Gemini, the last resort** (needs a Gemini key): **Ask Gemini to lay out what is left** handles quizzes the rules could not fix. Its work goes into a separate **Revised by Gemini** tab and has to pass the app's checks: no new or reworded text, no invented point values, and correct answers only where the faculty member marked them.
 * **Request changes** (needs a Gemini key): describe a change in plain English. The app shows exactly what would change, with answer and point changes first, and writes it to the Revised by Gemini tab only if you choose **Use this version**.
 
@@ -107,11 +107,11 @@ Tick every course that should get the quizzes. The list shows the courses where 
 
 **Sandbox courses** (also known as Master courses or Blueprint courses) are marked. The courses linked to a Sandbox course get the quiz at its next sync, so ticking those courses as well gives them two copies — the app warns you.
 
-## Launch
+## Upload to Canvas
 
-Above the Launch button, **Ready to launch** lists the quizzes (title, Classic or New, number of questions) and the courses they go to, with the total number of quizzes Launch will create. If something is missing, the line under the button says what.
+Above the **Upload to Canvas** button, **Ready to upload** lists the quizzes (title, Classic or New, number of questions) and the courses they go to, with the total number of quizzes the upload will create. If something is missing, the line under the button says what.
 
-While it runs, the app shows each quiz and course with its progress. **Stop after this course** finishes the course in progress and stops. When it finishes, each quiz has an **Open in Canvas** link. A failure in one course does not stop the others; if a quiz was partly created before a failure, the app says so and tells you to delete it before trying again. Launching a quiz into a course it was already created in this session asks before making a second copy.
+While it runs, the app shows each quiz and course with its progress. **Stop after this course** finishes the course in progress and stops. When it finishes, each quiz has an **Open in Canvas** link. A failure in one course does not stop the others; if a quiz was partly created before a failure, the app says so and tells you to delete it before trying again. Uploading a quiz to a course it was already created in this session asks before making a second copy.
 
 # **📝Question Types**
 
@@ -181,7 +181,7 @@ Notes:
 * **It does not publish quizzes.** Every quiz is created unpublished.
 * **It does not set quiz settings** — due dates, availability, attempts, time limits, shuffling, access codes or question groups. Set them in Canvas.
 * **It does not decide which answer is correct.** It uses an asterisk, an answer line or answer key, Canvas's Correct Answer label, or one choice that stands out — and asks a person to check any answer it took from formatting. Gemini is never allowed to choose a correct answer.
-* **It does not change a quiz that is already in Canvas.** Launching again makes a second copy.
+* **It does not change a quiz that is already in Canvas.** Uploading again makes a second copy.
 * **It does not change the faculty member's original questions.** Every fix goes to a new tab.
 * **It does not build every Canvas question type.** See **Question Types** above.
 * **It does not read Word documents yet.** The questions must be in a Google Doc. (Uploading a Word document is planned.)
@@ -204,7 +204,7 @@ Notes:
 2. **Step 2:** choose Classic Quizzes or New Quizzes. Untick any quiz you do not want; check the titles.
 3. **Step 3:** if anything needs fixing, choose **Fix automatically**. Open the new **Reformatted questions** tab, compare the highlighted lines with the original, read the **Notes from the app** at the end, and fix anything that needs a person in the Doc. Choose **Read again**. Tick **Checked** for each quiz once you have compared it.
 4. **Step 4:** tick the course or courses.
-5. Read **Ready to launch**, then **Launch**.
+5. Read **Ready to upload**, then **Upload to Canvas**.
 6. Open each quiz in Canvas, check it, set its settings, and publish it.
 
 # **🔧Troubleshooting**
@@ -218,7 +218,7 @@ Notes:
 | A quiz type is struck through in **Build as** | That kind of quiz cannot hold one of its question types (for example Categorization in Classic). Choose the other kind, or change the question. |
 | "Canvas rejected your access token" | Tokens expire and can be revoked. Generate a new one under **Account → Settings** and save it in Initial setup. |
 | A course is missing from step 4 | You need to be a teacher, TA or designer in it. Ended courses appear when you tick **Show ended courses**. |
-| A quiz failed partway through | The results say whether part of the quiz was created. Delete it in Canvas before launching again, or the course will have two copies. |
+| A quiz failed partway through | The results say whether part of the quiz was created. Delete it in Canvas before uploading again, or the course will have two copies. |
 | Google sign-in asks again after about a week | Expected. Google ends sign-ins weekly for apps still in testing. Sign in again from Initial setup. |
 | Google shows a warning screen the first time you sign in | Choose **Advanced**, then **Go to Canvas Quiz Creator**. |
 | Google sign-in fails and there is no **Advanced** link | Your Google account is not on the list of users. Email gregsnow@boisestate.edu to be added. |
@@ -277,7 +277,7 @@ Google sign-in needs the OAuth client secret in `.env.local` (`MAIN_VITE_GOOGLE_
 | Writing the Reformatted questions tab and its notes | `electron/ipc/docsWrite.ts` |
 | Gemini's layout and Request changes, and the checks its work must pass | `electron/ipc/aiReformat.ts` |
 | What is sent to Canvas for each question type | `electron/ipc/quizPayloads.ts` |
-| The main screen (steps 1–4, Launch) | `src/components/QuizBuilder.tsx` |
+| The main screen (steps 1–4, Upload to Canvas) | `src/components/QuizBuilder.tsx` |
 | Help Center | `src/components/HelpCenter.tsx` |
 | Links the app may open | `electron/ipc/externalLinks.ts` (a link to a new site must be added here, or clicking it does nothing) |
 
