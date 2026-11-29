@@ -242,7 +242,7 @@ interface RunCourse {
 
 /**
  * The run in progress (or the last one), kept here so a window that reloads mid-run can show it
- * again, and so a second Launch cannot start while one is still going.
+ * again, and so a second upload cannot start while one is still going.
  */
 let activeRun: {
   jobId: string
@@ -426,7 +426,7 @@ const appWrites = new Map<string, string>()
  * Read a Google Doc's questions: the document's tabs, and the questions in one of them (the
  * first, or `tabId`). `refresh` fetches it again, after someone has edited it.
  */
-/** What the window was last shown of each Doc, so Launch can tell when the Doc has changed since. */
+/** What the window was last shown of each Doc, so Upload to Canvas can tell when the Doc has changed since. */
 const shownQuizzes = new Map<string, string>()
 
 /** The scoring content of a Doc's quizzes, for telling whether it changed. */
@@ -702,7 +702,7 @@ ipcMain.handle('quiz:reformat', async (_e, args: { fileId: string; tabId?: strin
 let pendingRevision: { id: string; fileId: string; tabId: string; lines: FixedLine[]; check: string[]; problems: string[] } | null = null
 
 /**
- * "Request changes": ask Gemini to revise the questions in a reformatted tab, and say what the
+ * "Ask Gemini for this change": ask Gemini to revise the questions in a reformatted tab, and say what the
  * revision would change. Nothing is written until `quiz:applyRevision`.
  */
 ipcMain.handle('quiz:proposeRevision', async (_e, args: { fileId: string; tabId: string; instruction: string }) => {

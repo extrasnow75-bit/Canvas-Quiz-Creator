@@ -105,7 +105,7 @@ export function canvasTokenStatus(): CredentialStatus {
 // ─── Gemini API key ───────────────────────────────────────────────────────────
 //
 // Optional. Without it the reformatter works by rule alone; with it, Gemini untangles what the
-// rules could not, and "Request changes" is available. Same keychain store as the Canvas token.
+// rules could not, and "Ask Gemini for this change" is available. Same keychain store as the Canvas token.
 
 export function setGeminiApiKey(key: string | null): void {
   const creds = readAll()

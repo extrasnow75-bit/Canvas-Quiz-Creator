@@ -21,7 +21,7 @@ interface Props {
   ready: boolean
   /** Told when a run starts and ends, so Initial setup can hold back Sign out and Remove token. */
   onRunBusy(busy: boolean): void
-  /** A Gemini key is saved: offered as the last resort in step 3, and for Request changes. */
+  /** A Gemini key is saved: offered as the last resort in step 3 (Ask Gemini to lay out what is left), and for Ask Gemini for this change. */
   hasGemini: boolean
   site: string | null
   onSiteChange(site: string): void
@@ -119,7 +119,7 @@ function Step(props: { n: number; title: string; icon: React.ReactNode; color: s
  *   3. check and fix: how many problems there are, how many the automatic fixes can clear, and
  *      Gemini only as the last resort;
  *   4. the Canvas courses — the same courses for every quiz in the Doc;
- * then Launch, which turns into the per-course results.
+ * then Upload to Canvas, which turns into the per-course results.
  */
 export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, onTokenResult }: Props) {
   const id = useId()
@@ -166,7 +166,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
 
   useEffect(() => {
     window.api.app.getLastEngine().then((e) => e && setLastEngine(e)).catch(() => undefined)
-    // A window reloaded during a run picks the run up again rather than offering a second Launch.
+    // A window reloaded during a run picks the run up again rather than offering a second upload.
     window.api.canvas
       .currentRun()
       .then((r) => {
@@ -832,7 +832,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
       {/* 4 · Courses */}
       <MultiCoursePicker selected={courses} onChange={setCourses} site={site} onSiteChange={onSiteChange} onTokenResult={onTokenResult} />
 
-      {/* What Launch will do, in one place, so nothing has to be remembered from steps 1 to 4. */}
+      {/* What Upload to Canvas will do, in one place, so nothing has to be remembered from steps 1 to 4. */}
       {doc && (
         <section aria-labelledby={`${id}-sum`} className="bg-white border-2 border-gray-300 rounded-2xl p-4">
           <h2 id={`${id}-sum`} className="m-0 mb-3 text-[15px] font-black text-gray-900">Ready to upload</h2>

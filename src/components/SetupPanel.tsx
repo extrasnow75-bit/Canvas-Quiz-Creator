@@ -298,7 +298,7 @@ export function SetupPanel(p: Props) {
   )
 }
 
-/** Optional: lets the reformatter use Gemini for what its rules cannot fix, and enables Request changes. */
+/** Optional: lets the reformatter use Gemini for what its rules cannot fix, and enables Ask Gemini for this change. */
 function GeminiCard({ hint, onSave, onRemove }: { hint: string | null; onSave(key: string): Promise<string | null>; onRemove(): Promise<void> }) {
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)

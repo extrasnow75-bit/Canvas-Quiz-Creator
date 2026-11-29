@@ -6,7 +6,7 @@ import { ErrorText, cleanErrorMessage } from './ErrorText'
 type Proposal = Extract<ProposeRevisionResult, { ok: true }>
 
 /**
- * "Request changes": ask Gemini to revise the reformatted questions in plain English.
+ * "Change the reformatted questions" (button: Ask Gemini for this change): ask Gemini to revise the reformatted questions in plain English.
  *
  * Follows Canvas Rubric Creator's repair panel: nothing applies itself. The proposal is shown as
  * the app's own list of what would change, answers and points first, and is written to the tab

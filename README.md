@@ -24,7 +24,7 @@ been tested against a real Canvas course.
 4. **Canvas courses.** Tick one or more courses: every quiz in the Doc goes to the same courses.
    The list shows courses where you are a teacher, TA or designer, including custom roles built on
    those, such as Course Administrator.
-5. **Launch.** Each quiz is created, unpublished, as its chosen type in every course, one at a
+5. **Upload to Canvas.** Each quiz is created, unpublished, as its chosen type in every course, one at a
    time, with results grouped by course and an "Open in Canvas" link for each.
 
 ## Fixing badly formatted questions
@@ -43,7 +43,7 @@ app changed is highlighted, so the faculty member can compare it with the origin
    wording and invents no point values, and correct answers always come from the faculty member's
    own marks, never from Gemini. Plain-English changes requested from Gemini go to the same tab.
 3. **A person reviews.** The summary lists answer and point changes first. A quiz from a
-   reformatted tab cannot be launched until someone ticks **Checked** for it.
+   reformatted tab cannot be uploaded until someone ticks **Checked** for it.
 4. **Points for questions with none.** When questions have no points, step 3 says how many and
    offers a number (1 to start with). Fix automatically adds that Points line to each of them,
    highlighted. Leave the field empty to add points yourself.
@@ -90,7 +90,7 @@ Under **Initial setup** in the app (the first two are required):
 | --- | --- | --- |
 | **Google sign-in** | Reading the questions | Sign in with Google in the app |
 | **Canvas API token** | Listing courses and creating quizzes | Canvas → Account → Settings → **+ New Access Token** |
-| **Gemini API key** (optional) | Reformatting what the rules cannot, and Request changes | [aistudio.google.com](https://aistudio.google.com/apikey) |
+| **Gemini API key** (optional) | Reformatting what the rules cannot (Ask Gemini to lay out what is left), and changes described in plain English (Ask Gemini for this change) | [aistudio.google.com](https://aistudio.google.com/apikey) |
 
 The Canvas token is encrypted in the operating system's keychain and is only ever sent to the
 Canvas site you choose. The visible part of the app is never given it.
