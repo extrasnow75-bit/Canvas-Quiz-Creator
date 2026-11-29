@@ -127,7 +127,7 @@ a) London
 c) Rome
 ```
 
-A question with no **Type:** line is multiple choice (or true/false when the choices are True and False). The templates for each type are in the **Instructions and Question Type Templates** of the eCampus quiz template Doc, and in the app's **Help Center** under **Question types & formatting**.
+A question with no **Type:** line is multiple choice (or true/false when the choices are True and False). The templates for each type are in the **Instructions and Question Type Templates** of the [eCampus quiz template (Template Quiz)](https://docs.google.com/document/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/edit?tab=t.0#heading=h.qet84pprm5t9), and in the app's **Help Center** under **Question types & formatting**.
 
 ## What Canvas offers, what the template covers, and what the app builds
 
@@ -240,6 +240,7 @@ Updates are never installed automatically. Download the new version and install 
 # **📄Related References**
 
 * [Canvas Quiz Creator: How Poor Quiz Formatting Is Fixed](https://docs.google.com/document/d/153Y91yMG7FFzfrkw6O8oQRBavEzxgz9reg-13tpzdpg/edit) — every fix, with before-and-after examples, and the formatting the app ignores
+* [eCampus quiz template (Template Quiz)](https://docs.google.com/document/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/edit?tab=t.0#heading=h.qet84pprm5t9) — the question format and a template for each question type
 * [Quiz reference documents (Google Drive folder)](https://drive.google.com/drive/folders/1_FpLDLQJFXBKk3Rf1HXsM9l3bXMy40rF?usp=sharing) — the quiz templates, the Quiz Questions Extraction Template, converting numbered lists, and the Classic and New Quizzes comparison
 * [Canvas Extractor Tools](https://github.com/extrasnow75-bit/canvas-extractor-tools) — for getting quiz questions *out* of Canvas into a Google Doc
 * [How do I create a quiz with individual questions? (Classic Quizzes)](https://community.instructure.com/en/kb/articles/660997-how-do-i-create-a-quiz-with-individual-questions) — Instructure

@@ -57,6 +57,9 @@ const REFERENCE_FOLDER_URL = 'https://drive.google.com/drive/folders/1_FpLDLQJFX
  */
 const KB_ARTICLE_URL: string | null = null
 
+/** The eCampus quiz template ("Template Quiz"), shared within Boise State. docs.google.com is on the link allowlist. */
+const QUIZ_TEMPLATE_URL = 'https://docs.google.com/document/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/edit?tab=t.0#heading=h.qet84pprm5t9'
+
 /** Where people report bugs and ask for improvements. docs.google.com is on the link allowlist. */
 const SUGGESTIONS_DOC_URL = 'https://docs.google.com/document/d/1qblbT2hRB1900n6Kzc9WkYCT8o_W583pu_UPZtWOpZ4/edit?tab=t.0'
 
@@ -304,7 +307,11 @@ export function HelpCenter({ isOpen, onClose, appVersion }: Props) {
             <div className="space-y-2.5">
               <Dropdown title="How to format questions">
                 <p className="m-0">
-                  Use the eCampus quiz template. <b className="text-gray-900">Points:</b> and <b className="text-gray-900">Type:</b> go above each
+                  Use the{' '}
+                  <a href={QUIZ_TEMPLATE_URL} target="_blank" rel="noreferrer" className={LINK}>
+                    eCampus quiz template<span className="sr-only"> (opens in your browser)</span>
+                  </a>
+                  . <b className="text-gray-900">Points:</b> and <b className="text-gray-900">Type:</b> go above each
                   question, the question starts with its number and a parenthesis, and an asterisk goes <b className="text-gray-900">before</b> the
                   letter of each correct answer.
                 </p>
