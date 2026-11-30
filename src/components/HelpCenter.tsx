@@ -50,12 +50,13 @@ const TYPES: Array<[string, string]> = [
 const REFERENCE_FOLDER_URL = 'https://drive.google.com/drive/folders/1_FpLDLQJFXBKk3Rf1HXsM9l3bXMy40rF?usp=sharing'
 
 /**
- * The eCampus KB article for this app. Not written yet: while this is null the card says
- * "coming soon" instead of linking anywhere, because a link that 404s is worse than none.
- * When it is published, put its URL here (its host, boisestateecampus.atlassian.net, is already
- * on the allowlist in electron/ipc/externalLinks.ts).
+ * The KB article for this app. For now it is the draft in Google Docs; it will move to a
+ * Confluence article. When it does, put the Confluence link here (its host,
+ * boisestateecampus.atlassian.net, is already on the allowlist in electron/ipc/externalLinks.ts)
+ * and change KB_ARTICLE_NOTE.
  */
-const KB_ARTICLE_URL: string | null = null
+const KB_ARTICLE_URL = 'https://docs.google.com/document/d/1GVoxneYG-xRp5-I20A6v6kXb3_FANJQydGs4NVlYMCk/edit?tab=t.0'
+const KB_ARTICLE_NOTE = 'How to set up and use the app. This is a Google Doc for now; it will be updated to a Confluence article soon.'
 
 /** The eCampus quiz template ("Template Quiz"), shared within Boise State. docs.google.com is on the link allowlist. */
 const QUIZ_TEMPLATE_URL = 'https://docs.google.com/document/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/edit?tab=t.0#heading=h.qet84pprm5t9'
@@ -286,14 +287,7 @@ export function HelpCenter({ isOpen, onClose, appVersion }: Props) {
           <section aria-labelledby="help-resources">
             <h3 id="help-resources" className={SECTION_H}>Resources &amp; training</h3>
             <div className="space-y-2.5">
-              {KB_ARTICLE_URL ? (
-                <LinkCard href={KB_ARTICLE_URL} title="Canvas Quiz Creator — KB Article" />
-              ) : (
-                <div className="p-4 bg-gray-50 border border-dashed border-gray-300 rounded-2xl">
-                  <p className="m-0 text-sm font-bold text-gray-700">Canvas Quiz Creator — KB Article (coming soon)</p>
-                  <p className="m-0 mt-1 text-xs text-gray-600">The setup and troubleshooting guide is being written. It will appear here once it is published.</p>
-                </div>
-              )}
+              <LinkCard href={KB_ARTICLE_URL} title="Canvas Quiz Creator — KB Article" detail={KB_ARTICLE_NOTE} />
               <LinkCard
                 href={REFERENCE_FOLDER_URL}
                 title="Quiz reference documents (Google Drive folder)"

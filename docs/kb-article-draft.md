@@ -4,7 +4,7 @@
 
 ## Introduction
 
-The purpose of this tool is to save the IDC the work of building quizzes in Canvas one question at a time, and of reformatting a faculty member's questions by hand into the eCampus quiz template first.
+The purpose of this tool is to save the course developer the work of building quizzes in Canvas one question at a time, and of reformatting a faculty member's questions by hand into the eCampus quiz template first.
 
 Canvas Quiz Creator does three things:
 
@@ -61,6 +61,10 @@ Google sign-in is open to a limited list of users. As of this writing, all eCamp
 A token is a long string of characters that acts as your ID and a password in one. You create your own:
 
 There are instructions to create one inside the app itself in its Help Center. Alternatively, you can follow the instructions in the following article from Instructure: [How do I manage API access tokens in my user account?](https://community.instructure.com/en/en/kb/articles/662901-how-do-i-manage-api-access-tokens-in-my-user-account)
+
+#### Canvas Token Safety
+
+A Canvas token will allow the user to read every course you have access to. We recommend that you set an expiry date, make a token just for this app, and revoke it in Canvas when you stop using the app.
 
 ### A Gemini API key — optional
 
@@ -164,9 +168,11 @@ Notes:
 
 ## How To Use The App
 
-**First run only:** open **Initial setup**, sign in with Google, and paste your Canvas token (and, if you want the Gemini features, your Gemini key). All are remembered.
+### First run only
 
-**Every run:**
+Open **Initial setup**, sign in with Google, and paste your Canvas token (and, if you want the Gemini features, your Gemini key). All are remembered.
+
+### Every run
 
 1. Choose the Google Doc with the questions.
 1. Choose Classic Quizzes or New Quizzes. Untick any quiz you do not want; check the titles.
@@ -188,7 +194,7 @@ Updates are never installed automatically. Download the new version and install 
 
 **On a Mac:** drag the new app into Applications and choose **Replace** when asked, then run the Terminal line under **The Tool** again.
 
-# Related References
+## Related References
 
 * [Canvas Quiz Creator: How Poor Quiz Formatting Is Fixed](https://docs.google.com/document/d/153Y91yMG7FFzfrkw6O8oQRBavEzxgz9reg-13tpzdpg/edit) — every fix, with before-and-after examples, and the formatting the app ignores
 * [eCampus quiz template (Template Quiz)](https://docs.google.com/document/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/edit?tab=t.0#heading=h.qet84pprm5t9) — the question format and a template for each question type
