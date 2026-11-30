@@ -23,11 +23,11 @@ import {
   type QuizSettings,
 } from './quizPayloads'
 
-const NO_TOKEN_MESSAGE = 'No Canvas token is saved. Add one in Initial setup first.'
-const NO_SITE_MESSAGE = 'No Canvas site is saved yet. Choose your courses in Initial setup first.'
+const NO_TOKEN_MESSAGE = 'No Canvas access token is saved, so the app cannot use your Canvas account. Open Initial setup at the top, paste your token, and choose Save token.'
+const NO_SITE_MESSAGE = 'The app does not know which Canvas site to use yet. In step 4, choose Change site and enter boisestatecanvas.instructure.com, then try again.'
 const EXPIRED_TOKEN_MESSAGE =
-  'Canvas rejected your token. It may have expired or been deleted. Make a new one in Canvas under ' +
-  'Account → Settings → New Access Token, then save it in Initial setup.'
+  'Canvas did not accept your access token. It may have expired or been deleted in Canvas. Make a new one in Canvas under ' +
+  'Account → Settings → Approved Integrations → + New Access Token, then paste it in Initial setup and choose Save token.'
 
 /** The saved Canvas site's origin, or null. Every token-bearing request goes here and nowhere else. */
 export function savedOrigin(): string | null {
@@ -80,7 +80,7 @@ function unreachableMessage(e: unknown): string {
 
 /** A course id is digits and nothing else; anything else never reaches a URL. */
 function assertCourseId(id: string): string {
-  if (!/^\d{1,20}$/.test(id)) throw new Error('That is not a Canvas course id.')
+  if (!/^\d{1,20}$/.test(id)) throw new Error('That is not a Canvas course number, so the app cannot use it. Untick the course in step 4, choose Refresh, then tick it again.')
   return id
 }
 
@@ -150,11 +150,11 @@ export async function listCourses(
 
 function courseListMessage(status: number, detail: string): string {
   const tail = supportDetails(`Canvas ${status}. ${detail}`)
-  if (status === 403) return `Canvas would not list your courses with this token. Make a new token in Canvas under Account → Settings → New Access Token, then save it in Initial setup.${tail}`
-  if (status === 404) return `Canvas could not find that site's course list. Check the Canvas site address, for example yourschool.instructure.com, then try again.${tail}`
-  if (status === 429) return 'Canvas is busy and asked the app to slow down. Wait a minute, then choose Try again.'
-  if (status >= 500) return `Canvas is having a problem right now. Wait a few minutes, then try again.${tail}`
-  return `Canvas could not list your courses. Please try again. ${ASK_SUPPORT}${tail}`
+  if (status === 403) return `Canvas would not list your courses with this token. Make a new token in Canvas under Account → Settings → Approved Integrations → + New Access Token, then paste it in Initial setup and choose Save token.${tail}`
+  if (status === 404) return `Canvas could not find a course list at that address. In step 4, choose Change site and check the address is boisestatecanvas.instructure.com, then choose Refresh.${tail}`
+  if (status === 429) return 'Canvas is busy and asked the app to slow down. Wait a minute, then choose Refresh in step 4.'
+  if (status >= 500) return `Canvas is having a problem right now. Wait a few minutes, then choose Refresh in step 4.${tail}`
+  return `Canvas could not list your courses. Choose Refresh in step 4 to try again. ${ASK_SUPPORT}${tail}`
 }
 
 /** A failed create, by what it means and what to do next, for the results list. */
@@ -165,13 +165,13 @@ export function failureMessage(status: number, detail: string, engine: QuizEngin
     return `Canvas did not let you create quizzes in this course. Check that you are a teacher, designer or course administrator there, or remove the course in step 4.${tail}`
   if (status === 404) {
     return engine === 'new'
-      ? `Canvas could not find New Quizzes in this course. New Quizzes may not be turned on there: go back, choose Classic for this quiz in step 2, and upload again.${tail}`
+      ? `Canvas could not find New Quizzes in this course. New Quizzes may not be turned on there. Go back, choose Classic for this quiz in step 2, untick in step 4 the courses where the quiz was already created, then upload again.${tail}`
       : `Canvas could not find this course. It may have been deleted. Remove it in step 4, then upload again.${tail}`
   }
   if (status === 429) return 'Canvas is busy and asked the app to slow down. Wait a minute, then upload again for this course.'
-  if (status === 400 || status === 422) return `Canvas would not accept this quiz as written. Check the question in the Doc, then upload again for this course. ${ASK_SUPPORT}${tail}`
+  if (status === 400 || status === 422) return `Canvas would not accept this as written. Look in the Doc for anything unusual here, such as an empty answer, very long text or unusual symbols. Fix it, choose Read again in step 1, then upload again for this course. ${ASK_SUPPORT}${tail}`
   if (status >= 500) return `Canvas is having a problem right now. Wait a few minutes, then upload again for this course.${tail}`
-  return `Canvas could not create the quiz. Please try again. ${ASK_SUPPORT}${tail}`
+  return `Canvas could not create the quiz. Upload again for this course. ${ASK_SUPPORT}${tail}`
 }
 
 /** One course: create the quiz, then add each question in order, reporting as it goes. */
@@ -269,10 +269,10 @@ export async function createQuizInCourses(args: {
   const token = getCanvasToken()
   if (!token) return { ok: false, message: NO_TOKEN_MESSAGE }
   const title = args.settings.title.trim()
-  if (!title) return { ok: false, message: 'Give the quiz a title first.' }
+  if (!title) return { ok: false, message: 'This quiz has no title. Type one in its title box in step 2, then upload again.' }
 
   const questions = args.questions.filter((q) => canBuild(q, args.engine))
-  if (questions.length === 0) return { ok: false, message: 'There are no questions the app can build for this quiz type.' }
+  if (questions.length === 0) return { ok: false, message: 'The app cannot build any of this quiz’s questions in this quiz type. Choose the other quiz type for it in step 2, or add the questions by hand in Canvas.' }
 
   const results: ProgressEvent[] = []
   for (const courseId of args.courseIds) {

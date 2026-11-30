@@ -91,7 +91,7 @@ export async function validateGeminiKey(key: string): Promise<{ ok: boolean; mes
     )
     if (response.ok) return { ok: true }
     if (response.status === 400 || response.status === 401 || response.status === 403)
-      return { ok: false, message: 'Gemini did not accept that key. Check that you copied all of it.' }
+      return { ok: false, message: 'Gemini did not accept that key. Copy the whole key again from Google AI Studio, paste it, and choose Save key.' }
     return { ok: false, message: `Gemini could not check the key just now. Wait a minute, then save it again.${supportDetails(`Gemini ${response.status}`)}` }
   } catch {
     return { ok: false, message: 'The app could not reach Gemini to check the key. Check your internet connection, then save it again.' }

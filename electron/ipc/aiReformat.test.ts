@@ -163,7 +163,7 @@ describe('Gemini cannot get around the checks', () => {
     const r = reformatQuiz(src)
     expect(r.parsed.questions).toHaveLength(2)
     const c = checkFallback(src, r, ['2) Second', 'a) yes', 'b) no'])
-    expect(c).toMatchObject({ ok: false, reason: expect.stringMatching(/left out questions/) })
+    expect(c).toMatchObject({ ok: false, reason: expect.stringMatching(/left out some questions/) })
   })
 })
 

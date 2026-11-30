@@ -25,6 +25,7 @@
 import { app, safeStorage } from 'electron'
 import { join } from 'path'
 import { readFileSync, writeFileSync, existsSync } from 'fs'
+import { SUPPORT_CONTACT } from './googleMessages'
 
 const CREDS_PATH = join(app.getPath('userData'), 'credentials.enc')
 
@@ -49,8 +50,8 @@ export interface CredentialStatus {
  * have no way to know the difference.
  */
 export const KEYCHAIN_UNAVAILABLE =
-  'Your operating system keychain is not available, so credentials cannot be stored securely. ' +
-  'Nothing has been saved. On Linux this usually means no keyring service is running.'
+  'Your computer’s secure password storage is not available, so the app cannot safely save your sign-ins and keys. ' +
+  'Nothing has been saved. Restart your computer and try again. If it keeps happening, contact ' + SUPPORT_CONTACT + '.'
 
 function readAll(): StoredCredentials {
   if (!existsSync(CREDS_PATH)) return {}

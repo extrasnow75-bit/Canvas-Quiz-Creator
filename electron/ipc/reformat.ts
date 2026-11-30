@@ -71,8 +71,10 @@ const KEY_VALUE = /^(?:\(?[a-h]\)?(?:\s*(?:,|&|and)\s*\(?[a-h]\)?)*|true|false|t
 const KEY_HEADING = /^(?:answer\s*key|answers|key|correct\s+answers)\s*:?\s*$/i
 const KEY_ENTRY = /^(\d{1,4})\s*[.):-]?\s*((?:[a-h](?:\s*(?:,|&|and)\s*[a-h])*)|true|false|t|f)\s*\.?$/i
 const KEY_INLINE = /(\d{1,4})\s*[.):-]\s*([a-h]|true|false|t|f)\b/gi
-const POINTS_SUFFIX = /\s*[([]?\s*(\d+(?:\.\d+)?)\s*(?:pts?\.?|points?)\s*[)\]]?\s*$/i
-const CORRECT_SUFFIX = /\s*(?:\*|\((?:correct|answer|right)\)|\[(?:correct|answer|right)\]|[-–]\s*correct|✓|✔)\s*$/i
+// No leading \s*: two \s* side by side made a long run of spaces take minutes to check.
+// clean() has already collapsed every run of whitespace to one space; callers trim afterwards.
+const POINTS_SUFFIX = /[([]?\s?(\d+(?:\.\d+)?)\s*(?:pts?\.?|points?)\s*[)\]]?\s*$/i
+const CORRECT_SUFFIX = /(?:\*|\((?:correct|answer|right)\)|\[(?:correct|answer|right)\]|[-–]\s*correct|✓|✔)\s*$/i
 // Text copied out of Canvas. The student and results views print these around each question.
 // Not "Correct" or "Incorrect" on their own: those are also real answer choices.
 const CANVAS_NOISE = /^(?:flag\s+question\b.*|group\s+of\s+answer\s+choices|unanswered(?:\s+question)?|you\s+answered|correct!|question\s+\d{1,4}\s+of\s+\d{1,4})$/i
@@ -99,7 +101,9 @@ function clean(text: string): string {
   return text
     .replace(/[   ]/g, ' ')
     .replace(/[​‌‍﻿]/g, '')
-    .replace(/[ \t]+/g, ' ')
+    // Every kind of whitespace (em spaces, tabs, form feeds…) to one space. This also keeps the
+    // suffix patterns below fast on a line someone padded with thousands of spaces.
+    .replace(/\s+/g, ' ')
     .trim()
 }
 

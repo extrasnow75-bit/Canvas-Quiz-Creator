@@ -506,7 +506,7 @@ function finalize(draft: Draft, report: Report): Question {
       break
 
     case 'true_false':
-      if (!isTrueFalsePair(q.answers)) report('error', 'True/false needs exactly two choices: True and False.', at)
+      if (!isTrueFalsePair(q.answers)) report('error', 'True/false needs exactly two choices. Make them "a) True" and "b) False", with * before the correct one.', at)
       else if (correct !== 1) report('error', 'Mark exactly one of True or False as correct with *.', at)
       break
 
@@ -517,7 +517,7 @@ function finalize(draft: Draft, report: Report): Question {
 
     case 'essay':
     case 'file_upload':
-      if (q.answers.length > 0) report('warning', `${TYPE_LABELS[q.type]} questions have no answer choices, so the ${q.answers.length} listed will be left out.`, at)
+      if (q.answers.length > 0) report('warning', `${TYPE_LABELS[q.type]} questions have no answer choices, so the ${q.answers.length} listed will be left out. Delete them from the Doc, or change the question’s Type line if they should be choices.`, at)
       q.answers = []
       if (q.type === 'file_upload') q.fileUpload ??= { showCalculator: false, fileLimit: null, fileTypes: [] }
       break
@@ -537,7 +537,7 @@ function finalize(draft: Draft, report: Report): Question {
         }
         const left = a.text.slice(0, eq).trim()
         const right = a.text.slice(eq + 1).trim()
-        if (!right) report('error', `"${shorten(a.text)}" has nothing after the "=".`, at)
+        if (!right) report('error', `"${shorten(a.text)}" has nothing after the "=". Add the match after it, like "a) Answer = Match".`, at)
         else if (!left) q.distractors.push(right)
         else q.matches.push({ left, right })
       }
@@ -566,7 +566,7 @@ function finalize(draft: Draft, report: Report): Question {
     case 'text_only':
       q.points = 0
       q.answers = []
-      if (!q.text.trim()) report('error', 'Text only needs something after "Text to display:".', at)
+      if (!q.text.trim()) report('error', 'Text only needs something after "Text to display:". Type the text students should see after it.', at)
       break
   }
 
@@ -580,12 +580,12 @@ function checkDropdowns(q: Question, report: Report): void {
     return
   }
   for (const d of q.dropdowns) {
-    if (d.options.length < 2) report('error', `[${d.variable}] needs at least two options.`, at)
+    if (d.options.length < 2) report('error', `[${d.variable}] needs at least two options. Add another option on its own line below it.`, at)
     // The template lists the correct answer first. A * anywhere overrides that.
     if (!d.options.some((o) => o.correct) && d.options.length > 0) d.options[0].correct = true
-    if (d.options.filter((o) => o.correct).length > 1) report('error', `[${d.variable}] has more than one option marked correct.`, at)
+    if (d.options.filter((o) => o.correct).length > 1) report('error', `[${d.variable}] has more than one option marked correct. Leave only one: the correct option goes first, as in the template.`, at)
     if (!q.text.includes(`[${d.variable}]`))
-      report('warning', `The question text does not contain [${d.variable}], so students will not see where that dropdown goes.`, at)
+      report('warning', `The question text does not contain [${d.variable}], so students will not see where that dropdown goes. Add [${d.variable}] to the question where the dropdown should appear.`, at)
   }
 }
 
@@ -596,7 +596,7 @@ function checkCategories(q: Question, report: Report): void {
     return
   }
   for (const c of q.categories) {
-    if (c.items.length === 0) report('error', `Category "${c.name}" has no answers under it.`, at)
+    if (c.items.length === 0) report('error', `Category "${c.name}" has no answers under it. List its answers on the lines below it, one per line.`, at)
   }
 }
 
@@ -693,7 +693,7 @@ export function engineIssues(questions: Question[], engine: QuizEngine): Issue[]
       if (f.showCalculator || f.fileLimit !== null || f.fileTypes.length > 0)
         out.push({
           severity: 'warning',
-          message: 'Classic Quizzes file upload questions have no calculator, file limit or file type settings, so those lines will be ignored.',
+          message: 'Classic Quizzes file upload questions have no calculator, file limit or file type settings, so those lines will be ignored. The question is still created; nothing needs to change.',
           line: q.line,
           question: index,
         })

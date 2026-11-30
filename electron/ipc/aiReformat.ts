@@ -201,12 +201,12 @@ export function checkFallback(source: DocLine[], ruleBased: ReformatResult, aiLi
 
   const parsed = parseQuiz(fixed.map((l) => ({ text: l.text, bold: false, bullet: false, heading: false })))
   const errorsOf = (p: ParseResult) => p.issues.filter((i) => i.severity === 'error').length
-  if (parsed.questions.length === 0) return { ok: false, reason: 'Gemini did not return any questions the app could read.' }
+  if (parsed.questions.length === 0) return { ok: false, reason: 'Gemini did not send back any questions the app could read, so nothing was written. Try again, or fix the remaining problems by hand in the Doc.' }
   if (parsed.questions.length < ruleBased.parsed.questions.length) {
-    return { ok: false, reason: 'Gemini’s version left out questions the app’s own fixes had found, so the app’s version was kept.' }
+    return { ok: false, reason: 'Gemini’s version left out some questions, so the app kept its own version. Fix the remaining problems by hand in the Doc.' }
   }
   if (errorsOf(parsed) >= errorsOf(ruleBased.parsed) && parsed.questions.length <= ruleBased.parsed.questions.length) {
-    return { ok: false, reason: 'Gemini’s version did not leave fewer problems than the app’s own fixes, so the app’s version was kept.' }
+    return { ok: false, reason: 'Gemini’s version was no better than the app’s own, so the app kept its own version. Fix the remaining problems by hand in the Doc.' }
   }
 
   // What will be graded, checked on the parsed questions: nothing here may come from Gemini alone.
@@ -286,17 +286,17 @@ export function checkRevision(current: DocLine[], aiLines: string[], notes: stri
   const lines = unmarkHeadings(aiLines)
   const parsed = parseQuiz(lines)
   const errorsOf = (p: ParseResult) => p.issues.filter((i) => i.severity === 'error').length
-  if (parsed.questions.length === 0) return { ok: false, reason: 'Gemini did not return any questions the app could read.' }
+  if (parsed.questions.length === 0) return { ok: false, reason: 'Gemini did not send back any questions the app could read, so nothing was written. Try again, or fix the remaining problems by hand in the Doc.' }
   if (errorsOf(parsed) > errorsOf(before)) {
-    return { ok: false, reason: 'Gemini’s revision left the questions with more formatting problems than before, so it was not used.' }
+    return { ok: false, reason: 'Gemini’s change would have left more formatting problems than before, so it was not used. Try describing the change differently, or make it by hand in the Doc.' }
   }
   // Quiz titles are how the Doc is split into quizzes: a revision may not lose or rename one.
   const titles = (ls: DocLine[]) => ls.filter((l) => l.heading).map((l) => `${l.headingLevel ?? 6}:${l.text.trim()}`)
   if (titles(current).join('|') !== titles(lines).join('|')) {
-    return { ok: false, reason: 'Gemini’s revision changed or dropped a quiz title, so it was not used.' }
+    return { ok: false, reason: 'Gemini’s change renamed or removed a quiz title, so it was not used. Try again and ask it to keep the quiz titles, or make the change by hand in the Doc.' }
   }
   const changes = diffQuizzes(before.questions, parsed.questions)
-  if (changes.length === 0) return { ok: false, reason: 'Gemini’s revision did not change any question.' }
+  if (changes.length === 0) return { ok: false, reason: 'Gemini did not change any question. Try describing the change in more detail, for example naming the question number.' }
   const currentTexts = new Set(current.map((l) => l.text.trim()))
   return {
     ok: true,

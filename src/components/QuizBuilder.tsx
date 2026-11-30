@@ -95,9 +95,9 @@ function Step(props: { n: number; title: string; icon: React.ReactNode; color: s
           : 'border-gray-200'
   return (
     <section aria-labelledby={props.id} className={`rounded-2xl border-2 bg-white p-4 ${border}`}>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <IconTile color={props.color}>{props.icon}</IconTile>
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-[10rem]">
           <p className="m-0 text-[11px] font-black tracking-wider text-gray-700">STEP {props.n}</p>
           <h2 id={props.id} tabIndex={-1} className="font-black text-[15px] m-0 focus:outline-none">
             {props.title}
@@ -147,6 +147,8 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
   const [run, setRun] = useState<{ jobId: string; quizzes: RunQuiz[]; courses: CourseChoice[]; statuses: Record<string, CourseRunStatus>; done: boolean; stopping: boolean } | null>(null)
   const [runError, setRunError] = useState<string | null>(null)
   const [launching, setLaunching] = useState(false)
+  /** Set while reading the tab the app has just written: quizzes it made readable are ticked. */
+  const tickNowReadable = useRef(false)
   /** "title|engine|courseId" for every quiz created (even partly) this session: Upload to Canvas warns before making it twice. */
   const [created, setCreated] = useState<string[]>([])
   const [dupConfirm, setDupConfirm] = useState<string | null>(null)
@@ -232,7 +234,9 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
             const engine = fits(q, prev.engine) || !fits(q, other(prev.engine)) ? prev.engine : other(prev.engine)
             // Checked belongs to the questions a person looked at: only kept on the same tab.
             // A quiz that was greyed out only because it could not be read is ticked once it can be.
-            const include = (prev.include || wasUnreadable.has(keys[i])) && q.result.questions.length > 0
+            // Only right after the app tidied the Doc: a quiz someone unticked stays unticked when they
+            // switch tabs, even if it could not be read on the tab in between.
+            const include = (prev.include || (tickNowReadable.current && wasUnreadable.has(keys[i]))) && q.result.questions.length > 0
             return { ...prev, engine, include, checked: sameTab && prev.checked }
           }
           const engine = fits(q, lastEngine) || !fits(q, other(lastEngine)) ? lastEngine : other(lastEngine)
@@ -330,7 +334,12 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
         const made = res.target.tabId
         const from = res.target.sourceTabId
         if (!useAi && made && from) setSources((m) => ({ ...m, [made]: m[from] ?? from }))
-        await read(res.target.fileId, res.target.name, { tabId: res.target.tabId ?? undefined, refresh: true, level: doc.level })
+        tickNowReadable.current = true
+        try {
+          await read(res.target.fileId, res.target.name, { tabId: res.target.tabId ?? undefined, refresh: true, level: doc.level })
+        } finally {
+          tickNowReadable.current = false
+        }
         // New questions from the app: every quiz needs a person's check again.
         setPlans((ps) => ps.map((p) => ({ ...p, checked: false })))
         setNotice(null)
@@ -408,7 +417,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
       setDupConfirm(
         `${repeats.length === 1 ? `“${repeats[0].title}” was` : `${plural(repeats.length, 'quiz', 'quizzes')} were`} already created in ${repeats.length === 1 ? 'some of these courses' : 'some of these courses'} this session. Uploading again makes a second copy in each. To add to the courses you have not done yet, untick the others in step 4 first.`,
       )
-      setTimeout(() => document.getElementById(`${id}-dup`)?.focus(), 0)
+      setTimeout(() => document.getElementById(`${id}-dup-text`)?.focus(), 0)
       return
     }
     setDupConfirm(null)
@@ -484,6 +493,8 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
 
   /** Something is already happening: the controls that would start something else wait. */
   const busy = docBusy || reformatBusy !== null || launching
+  /** The fix button can't be used: kept focusable (aria-disabled) so focus is not lost when it turns off. */
+  const fixOff = busy || !ready || pointsInvalid || (!totals.anyChange && totals.problems === 0 && !(totals.missingPoints > 0 && pointsValue !== null))
   const setPlan = (i: number, patch: Partial<Plan>) => setPlans((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)))
   const launchEngines = [...new Set(chosen.map((q) => plans[quizzes.indexOf(q)]?.engine))]
   // The counts are in the Ready to upload card just above.
@@ -495,8 +506,8 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
       <Step n={1} id={`${id}-s1`} title="Quiz questions" color={STEP_TILE.doc} icon={<DocIcon />} tone={doc ? 'done' : 'active'}
         right={doc && (
           <span className="flex gap-2">
-            <button onClick={() => void read(doc.fileId, doc.name, { tabId: doc.tabId ?? undefined, refresh: true, level: doc.level })} disabled={busy}
-              className="disabled:opacity-60 disabled:cursor-not-allowed text-xs font-bold text-gray-700 border border-gray-500 rounded-lg px-2.5 py-1.5 hover:bg-gray-50 flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+            <button onClick={() => { if (!busy) void read(doc.fileId, doc.name, { tabId: doc.tabId ?? undefined, refresh: true, level: doc.level }) }} aria-disabled={busy || undefined}
+              className="aria-disabled:opacity-60 aria-disabled:cursor-not-allowed text-xs font-bold text-gray-700 border border-gray-500 rounded-lg px-2.5 py-1.5 hover:bg-gray-50 flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
               <RefreshCw className={`w-3.5 h-3.5 ${docBusy ? 'animate-spin' : ''}`} aria-hidden="true" /> Read again
             </button>
             <button onClick={chooseAnother} disabled={reformatBusy !== null || launching} className="disabled:opacity-60 disabled:cursor-not-allowed text-xs font-bold text-gray-700 border border-gray-500 rounded-lg px-2.5 py-1.5 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
@@ -519,7 +530,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
               {doc.tabs.length > 1 && (
                 <label className="flex items-center gap-2 text-[13px] font-bold text-gray-800">
                   Tab
-                  <select value={doc.tabId ?? ''} disabled={busy} onChange={(e) => void read(doc.fileId, doc.name, { tabId: e.target.value })}
+                  <select value={doc.tabId ?? ''} aria-disabled={busy || undefined} onChange={(e) => { if (!busy) void read(doc.fileId, doc.name, { tabId: e.target.value }) }}
                     className="border-2 border-gray-500 rounded-lg px-2 py-1 text-[13px] bg-white font-normal focus:outline-none focus:border-brand focus-visible:ring-2 focus-visible:ring-brand">
                     {doc.tabs.map((t) => <option key={t.id} value={t.id}>{'  '.repeat(t.depth)}{t.title}</option>)}
                   </select>
@@ -528,7 +539,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
               {doc.levels.length > 1 && (
                 <label className="flex items-center gap-2 text-[13px] font-bold text-gray-800">
                   Each quiz starts at
-                  <select value={doc.level ?? ''} disabled={busy} onChange={(e) => void read(doc.fileId, doc.name, { tabId: doc.tabId ?? undefined, level: Number(e.target.value) })}
+                  <select value={doc.level ?? ''} aria-disabled={busy || undefined} onChange={(e) => { if (!busy) void read(doc.fileId, doc.name, { tabId: doc.tabId ?? undefined, level: Number(e.target.value) }) }}
                     className="border-2 border-gray-500 rounded-lg px-2 py-1 text-[13px] bg-white font-normal focus:outline-none focus:border-brand focus-visible:ring-2 focus-visible:ring-brand">
                     {doc.levels.map((l) => <option key={l} value={l}>Heading {l}</option>)}
                   </select>
@@ -539,7 +550,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
         ) : (
           <>
             <p className="text-[13px] text-gray-600 mt-0 mb-2.5">Choose the Google Doc with the faculty member’s questions. A Doc can hold several quizzes, one under each heading.</p>
-            <InlineDrivePicker busy={docBusy} onPick={(f) => void read(f.fileId, f.name)} />
+            <InlineDrivePicker busy={docBusy} onPick={(f) => void read(f.fileId, f.name).then(() => document.getElementById(`${id}-s1`)?.focus())} />
             <div className="flex items-center gap-3 my-3 text-xs text-gray-600" aria-hidden="true">
               <span className="flex-1 border-t border-gray-200" /> or <span className="flex-1 border-t border-gray-200" />
             </div>
@@ -572,10 +583,10 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
         <>
           {/* 2 · Which kind of quiz */}
           <Step n={2} id={`${id}-s2`} title="Which kind of quiz?" color={STEP_TILE.engine} icon={<Rocket engine="classic" size={20} />}>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {(['classic', 'new'] as const).map((e) => {
                 const s = engineSummary(e)
-                const every = quizzes.length > 0 && chosen.every((q) => plans[quizzes.indexOf(q)]?.engine === e)
+                const every = chosen.length > 0 && chosen.every((q) => plans[quizzes.indexOf(q)]?.engine === e)
                 return (
                   <button key={e} onClick={() => setPlans((ps) => ps.map((p, i) => (fits(quizzes[i], e) ? { ...p, engine: e } : p)))}
                     aria-pressed={every}
@@ -643,7 +654,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                     const n = q.result.questions.length
                     const toFix = q.fixPreview.problems
                     return (
-                      <tr key={quizKeys(quizzes)[i]} className={`border-t border-gray-200 align-top ${p.include ? '' : 'opacity-60'}`}>
+                      <tr key={quizKeys(quizzes)[i]} className={`border-t border-gray-200 align-top ${p.include ? '' : 'bg-gray-50'}`}>
                         <td className="px-2.5 py-2.5">
                           <input type="checkbox" checked={p.include} disabled={n === 0} onChange={(e) => setPlan(i, { include: e.target.checked })} aria-label={`Include ${p.title}`}
                             aria-describedby={n === 0 ? `${id}-greyed` : undefined} title={n === 0 ? 'The app cannot read this quiz’s questions yet. See the note above.' : undefined} className="w-4 h-4 accent-brand" />
@@ -653,6 +664,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                           <input id={`${id}-t${i}`} value={p.title} onChange={(e) => setPlan(i, { title: e.target.value })}
                             className="w-full font-bold border border-gray-500 hover:border-gray-600 focus:border-brand rounded-md px-1.5 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" />
                           <span className="block px-1.5 text-xs text-gray-600">
+                            {!p.include && <b className="text-gray-800">Not included · </b>}
                             {q.fixPreview.questionsAfterFix > n
                               ? `${plural(q.fixPreview.questionsAfterFix, 'question')} (${q.fixPreview.questionsAfterFix - n} not readable until fixed)`
                               : plural(n, 'question')}{' '}
@@ -770,8 +782,8 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
             )}
 
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <button onClick={() => void runReformat(false)} disabled={busy || !ready || pointsInvalid || (!totals.anyChange && totals.problems === 0 && !(totals.missingPoints > 0 && pointsValue !== null))}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-[13px] font-black disabled:bg-gray-200 disabled:text-gray-700 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
+              <button onClick={() => { if (!fixOff) void runReformat(false) }} aria-disabled={fixOff || undefined}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-[13px] font-black aria-disabled:bg-gray-200 aria-disabled:text-gray-700 aria-disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
                 {reformatBusy === 'rules' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Wand2 className="w-4 h-4" aria-hidden="true" />}
                 {reformatBusy === 'rules' ? 'Fixing…' : tidyLabel}
               </button>
@@ -781,7 +793,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
             <div className="mt-3 pt-2.5 border-t border-dashed border-gray-300 text-xs text-gray-700">
               <span className="font-bold text-gray-800">Last resort:</span>{' '}
               {signOff && totals.problems > 0 && hasGemini ? (
-                <button onClick={() => void runReformat(true)} disabled={busy || !ready}
+                <button onClick={() => { if (!busy && ready) void runReformat(true) }} aria-disabled={busy || !ready || undefined}
                   className="inline-flex items-center gap-1.5 font-black text-[#5b3f93] underline underline-offset-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
                   {reformatBusy === 'gemini' ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />}
                   {reformatBusy === 'gemini' ? 'Asking Gemini…' : `Ask Gemini to lay out what is left (${totals.problems})`}
@@ -816,7 +828,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
             )}
           </Step>
 
-          {reformat && <ReformatReview result={reformat} onDismiss={() => setReformat(null)} />}
+          {reformat && <ReformatReview result={reformat} onDismiss={() => { setReformat(null); setTimeout(() => document.getElementById(`${id}-s3`)?.focus(), 0) }} />}
           {signOff && doc.tabId && (
             <RevisionPanel key={`${doc.fileId}:${doc.tabId}:${readCount}`} fileId={doc.fileId} tabId={doc.tabId} hasGemini={hasGemini}
               onApplied={async (stamp, target) => {
@@ -851,7 +863,14 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                       <li key={q.index} className="text-[13px] text-gray-900">
                         <b className="block">{p?.title.trim() || 'Untitled quiz'}</b>
                         <span className="text-xs text-gray-700">
-                          {p ? ENGINE_NAME[p.engine].replace(/zes$/, 'z') : ''} · {plural(q.result.questions.length, 'question')}
+                          {p ? ENGINE_NAME[p.engine].replace(/zes$/, 'z') : ''} ·{' '}
+                          {(() => {
+                            // Count what will reach Canvas: questions the app cannot build in this
+                            // quiz type are left out, and the person has to add them by hand.
+                            const total = q.result.questions.length
+                            const made = p ? buildable(q, p.engine).length : total
+                            return made === total ? plural(total, 'question') : `${made} of ${total} questions (${total - made} left out: add ${total - made === 1 ? 'it' : 'them'} by hand in Canvas)`
+                          })()}
                         </span>
                       </li>
                     )
@@ -893,7 +912,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
       {dupConfirm && (
         <div role="alert" aria-labelledby={`${id}-dup-text`} onKeyDown={(e) => e.key === 'Escape' && setDupConfirm(null)}
           className="p-3.5 bg-amber-50 border-2 border-amber-300 rounded-xl">
-          <p id={`${id}-dup-text`} className="text-[12.5px] text-gray-900 m-0 flex items-start gap-2.5">
+          <p id={`${id}-dup-text`} tabIndex={-1} className="focus:outline-none text-[12.5px] text-gray-900 m-0 flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0 text-amber-700" aria-hidden="true" /> {dupConfirm}
           </p>
           <div className="flex flex-wrap gap-2 mt-2.5">

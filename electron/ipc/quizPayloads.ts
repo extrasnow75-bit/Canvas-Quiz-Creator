@@ -102,7 +102,7 @@ function classicNumeric(n: NumericAnswer): Record<string, unknown> {
 
 export function classicQuestionBody(q: Question, index: number) {
   const type = CLASSIC_TYPES[q.type]
-  if (!type) throw new Error(`Classic Quizzes cannot hold a ${q.type} question.`)
+  if (!type) throw new Error(`Classic Quizzes cannot hold this kind of question (${q.type}). Choose New Quizzes for this quiz in step 2.`)
 
   const question: Record<string, unknown> = {
     question_name: questionTitle(q, index),
@@ -292,7 +292,7 @@ export function newQuizItemBody(q: Question, index: number, newId: () => string)
       break
     }
     default:
-      throw new Error(`The app cannot build a ${q.type} question in New Quizzes yet.`)
+      throw new Error(`The app cannot build this kind of question (${q.type}) in New Quizzes yet. Add it by hand in Canvas.`)
   }
 
   return {

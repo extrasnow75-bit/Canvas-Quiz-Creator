@@ -282,9 +282,9 @@ export function SetupPanel(p: Props) {
                 </button>
               </div>
               <button
-                onClick={() => void save()}
-                disabled={!tokenInput.trim() || saving}
-                className="w-full rounded-xl py-2.5 font-black text-sm transition bg-brand hover:bg-brand-dark text-white disabled:bg-gray-200 disabled:text-gray-700 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                onClick={() => { if (tokenInput.trim() && !saving) void save() }}
+                aria-disabled={!tokenInput.trim() || saving || undefined}
+                className="w-full rounded-xl py-2.5 font-black text-sm transition bg-brand hover:bg-brand-dark text-white aria-disabled:bg-gray-200 aria-disabled:text-gray-700 aria-disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
                 {saving ? 'Saving…' : 'Save token'}
               </button>
@@ -365,9 +365,9 @@ function GeminiCard({ hint, onSave, onRemove }: { hint: string | null; onSave(ke
             className="flex-1 min-w-0 border-2 border-gray-500 rounded-xl px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:border-brand focus:ring-2 focus:ring-blue-200 transition"
           />
           <button
-            onClick={() => void save()}
-            disabled={!value.trim() || busy}
-            className="flex-shrink-0 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-black text-sm disabled:bg-gray-200 disabled:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+            onClick={() => { if (value.trim() && !busy) void save() }}
+            aria-disabled={!value.trim() || busy || undefined}
+            className="flex-shrink-0 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-black text-sm aria-disabled:bg-gray-200 aria-disabled:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             {busy ? 'Checking…' : 'Save key'}
           </button>

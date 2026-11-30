@@ -166,9 +166,9 @@ export function InlineDrivePicker({ onPick, busy }: { onPick(file: { fileId: str
             ) : (
               <button
                 key={f.id}
-                disabled={busy}
-                onClick={() => onPick({ fileId: f.id, name: f.name })}
-                className="w-full flex items-center gap-3 px-3.5 py-2.5 border-b border-gray-100 text-left hover:bg-blue-50 focus:outline-none focus-visible:bg-blue-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand disabled:opacity-60"
+                aria-disabled={busy || undefined}
+                onClick={() => { if (!busy) onPick({ fileId: f.id, name: f.name }) }}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 border-b border-gray-100 text-left hover:bg-blue-50 focus:outline-none focus-visible:bg-blue-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-disabled:opacity-60"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-shrink-0">
                   <rect x="4" y="2" width="16" height="20" rx="2" fill="#4285F4" />

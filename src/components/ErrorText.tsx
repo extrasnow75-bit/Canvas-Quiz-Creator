@@ -30,7 +30,7 @@ export function cleanErrorMessage(raw: string): string {
     previous = out
     out = out.replace(ERROR_CLASS_PREFIX_RE, '')
   } while (out !== previous)
-  return out.trim() || 'Something went wrong.'
+  return out.trim() || 'Something went wrong. Try again, and if it keeps happening, contact Greg Snow (gregsnow@boisestate.edu).'
 }
 
 /** Exactly as the panel's own heading reads, so the reader is looking for the same words. */

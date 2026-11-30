@@ -22,12 +22,14 @@ import {
   describeDriveFile,
   type ListFilesArgs,
 } from './ipc/googleDrive'
-import { reformatDocument, problemsOf, addGuessWarnings, type DocumentFix } from './ipc/docReformat'
+import { reformatDocument, problemsOf, addGuessWarnings, carriedGuessNotes, type DocumentFix } from './ipc/docReformat'
 import { addTabRequest, clearTabRequest, fillTabRequests, withoutAppNotes, newestAppTab, stampFor, tabUrl, uniqueTabTitle, GEMINI_TAB_TITLE, type HeaderNotes } from './ipc/docsWrite'
 import type { FixedLine as WrittenLine } from './ipc/reformat'
 import type { FixedLine, ReformatResult as RuleResult } from './ipc/reformat'
 import { docToLines, listTabs, type DocsDocument } from './ipc/docLines'
 import { parseQuiz } from './ipc/quizFormat'
+import { splitDocument, quizSections } from './ipc/quizSplit'
+import { diffQuizzes } from './ipc/quizDiff'
 import type { DocLine, ProgressEvent, Question, QuizEngine } from './ipc/quizModel'
 import { canBuild, type QuizSettings } from './ipc/quizPayloads'
 import { checkForUpdate, checkNow, RELEASES_PAGE } from './ipc/updateCheck'
@@ -212,14 +214,14 @@ ipcMain.handle('canvas:getSite', () => savedOrigin())
 ipcMain.handle('canvas:listCourses', async (e, args: { site: string }) => {
   const origin = normalizeSite(args?.site ?? '')
   if (!origin) {
-    return { ok: false as const, message: 'That is not a Canvas site address. It should look like yourschool.instructure.com' }
+    return { ok: false as const, message: 'That is not a Canvas site address. Type boisestatecanvas.instructure.com, then try again.' }
   }
   const host = new URL(origin).host
   const current = savedOrigin()
   const currentHost = current ? new URL(current).host : undefined
   if (host !== currentHost && host !== BUILT_IN_HOST && !approvedHosts.has(host)) {
     if (!(await confirmCanvasHost(windowFor(e), host))) {
-      return { ok: false as const, message: 'Cancelled. No courses were loaded.' }
+      return { ok: false as const, message: 'You chose not to send your Canvas token to that site, so no courses were loaded. To use that site, choose Change site in step 4 again and choose “Use” in the box that appears.' }
     }
   }
   // The saved site is where the token goes, so it changes only once that site has answered.
@@ -294,7 +296,7 @@ ipcMain.handle(
     if (picks.some((q) => q.engine !== 'classic' && q.engine !== 'new' || !Number.isInteger(q.index))) {
       return { ok: false as const, message: 'Each quiz needs Classic Quizzes or New Quizzes. Choose one in step 2.' }
     }
-    if (typeof args.jobId !== 'string' || !args.jobId) return { ok: false as const, message: 'The run could not start. Please try again.' }
+    if (typeof args.jobId !== 'string' || !args.jobId) return { ok: false as const, message: 'The upload could not start. Choose Upload to Canvas again.' }
 
     // Read the Doc again: the questions sent to Canvas are the ones in it now.
     let read: Awaited<ReturnType<typeof readQuizzes>>
@@ -376,7 +378,7 @@ ipcMain.handle(
         return { ok: true as const, results }
       })
     } catch (err) {
-      run.error = toUserMessage(err, 'Something went wrong while creating the quizzes.')
+      run.error = toUserMessage(err, 'Something went wrong while creating the quizzes. Open each course in Canvas to see what was created before uploading again')
       return { ok: false as const, message: run.error }
     } finally {
       run.done = true
@@ -635,7 +637,13 @@ ipcMain.handle('quiz:reformat', async (_e, args: { fileId: string; tabId?: strin
 
     const several = fix.quizzes.length > 1
     const problems = fix.quizzes.flatMap((q) => problemsOf(q.title, q.result.parsed, several))
-    const check = fix.changes.filter((c) => c.kind !== 'format').map((c) => c.message)
+    const ownChecks = fix.changes.filter((c) => c.kind !== 'format').map((c) => c.message)
+    // Tidying a tab the app already tidied: its notes about guessed answers carry over.
+    const carried = carriedGuessNotes(
+      docToLines(doc, tabId),
+      fix.quizzes.map((q) => ({ title: q.title, questionNumbers: q.result.parsed.questions.map((x) => x.number) })),
+    )
+    const check = [...ownChecks, ...carried.filter((c) => !ownChecks.includes(c))]
     const questionCount = fix.quizzes.reduce((n, q) => n + q.result.parsed.questions.length, 0)
     const summary = { changes: fix.changes, problems, questionCount, quizCount: fix.quizzes.length, ai }
     const r = { lines: fix.lines }
@@ -699,7 +707,28 @@ ipcMain.handle('quiz:reformat', async (_e, args: { fileId: string; tabId?: strin
 })
 
 /** A revision Gemini proposed, held here until a person accepts or discards it. */
-let pendingRevision: { id: string; fileId: string; tabId: string; lines: FixedLine[]; check: string[]; problems: string[] } | null = null
+let pendingRevision: { id: string; fileId: string; tabId: string; lines: FixedLine[]; check: string[]; problems: string[]; order?: Array<string | null> } | null = null
+
+/**
+ * A revision's notes, quiz by quiz, each with its quiz's title in front ("Quiz 2 · Question 1: …"),
+ * as the app's own fixes write them. Null for a tab with one quiz, or when the quizzes cannot be
+ * paired up (the revision is refused if it changes a quiz title, so they normally can).
+ */
+function notesByQuiz(before: DocLine[], after: FixedLine[]): { check: string[]; problems: string[]; order: Array<string | null> } | null {
+  const asLines = after.map((l) => ({ text: l.text, bold: false, bullet: false, heading: l.heading, headingLevel: l.headingLevel }))
+  const a = quizSections(splitDocument(before))
+  const b = quizSections(splitDocument(asLines))
+  if (b.length < 2 || a.length !== b.length) return null
+  const check: string[] = []
+  const problems: string[] = []
+  b.forEach((quiz, i) => {
+    const prefix = quiz.title ? `${quiz.title} · ` : ''
+    const parsedAfter = parseQuiz(quiz.lines)
+    check.push(...diffQuizzes(parseQuiz(a[i].lines).questions, parsedAfter.questions).filter((c) => c.kind !== 'format').map((c) => prefix + c.message))
+    problems.push(...problemsOf(quiz.title, parsedAfter, true))
+  })
+  return { check, problems, order: b.map((q) => q.title) }
+}
 
 /**
  * "Ask Gemini for this change": ask Gemini to revise the questions in a reformatted tab, and say what the
@@ -723,13 +752,17 @@ ipcMain.handle('quiz:proposeRevision', async (_e, args: { fileId: string; tabId:
         const q = i.question !== null ? checked.parsed.questions[i.question] : null
         return `${q ? `Question ${q.number ?? i.question! + 1}: ` : ''}${i.message}`
       })
+    // The tab's notes go under each quiz's title, as the app's own fixes are: in a tab with several
+    // quizzes, "Question 1" alone does not say which quiz.
+    const byQuiz = notesByQuiz(current, checked.lines)
     pendingRevision = {
       id: randomUUID(),
       fileId: args.fileId,
       tabId: args.tabId,
       lines: checked.lines,
-      check: checked.changes.filter((c) => c.kind !== 'format').map((c) => c.message),
-      problems,
+      check: byQuiz?.check ?? checked.changes.filter((c) => c.kind !== 'format').map((c) => c.message),
+      problems: byQuiz?.problems ?? problems,
+      order: byQuiz?.order,
     }
     return { ok: true as const, proposalId: pendingRevision.id, changes: checked.changes, notes: checked.notes, problems }
   } catch (e) {
@@ -754,7 +787,7 @@ ipcMain.handle('quiz:applyRevision', async (_e, args: { proposalId: string; repl
       return { ok: false as const, needsConfirm: true as const, message: REPLACE_GEMINI_MESSAGE }
     }
     const when = new Date()
-    const { target, revisionId } = await writeGeminiTab(p.fileId, doc, p.lines, { check: p.check, needsPerson: p.problems }, when)
+    const { target, revisionId } = await writeGeminiTab(p.fileId, doc, p.lines, { check: p.check, needsPerson: p.problems, order: p.order }, when)
     if (revisionId) appWrites.set(target.fileId, revisionId)
     pendingRevision = null
     lastDoc = null

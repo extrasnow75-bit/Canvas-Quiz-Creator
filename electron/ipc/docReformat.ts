@@ -118,7 +118,9 @@ function numbersIn(list: string): number[] {
   })
 }
 
-export function addGuessWarnings(lines: DocLine[], quizzes: Array<{ title: string | null; result: ParseResult }>): void {
+/** The "Check:" notes about guessed answers in a tab the app wrote, one per question. */
+export function guessNotes(lines: DocLine[]): Array<{ title: string | null; number: number; what: string; inNotes: boolean }> {
+  const out: Array<{ title: string | null; number: number; what: string; inNotes: boolean }> = []
   const notesAt = notesStart(lines)
   let titleAbove: string | null = null
   lines.forEach((l, at) => {
@@ -133,18 +135,37 @@ export function addGuessWarnings(lines: DocLine[], quizzes: Array<{ title: strin
     if (!m) return
     const [, titleInLine, numbers, what] = m
     const title = titleInLine ?? (inNotes ? titleAbove : null)
-    const quiz = title ? quizzes.find((q) => q.title === title) : quizzes.length === 1 ? quizzes[0] : undefined
-    if (!quiz) return
-    const where = inNotes ? `under “${NOTES_TITLE}” at the end of the tab` : 'at the top of the tab'
-    for (const n of numbersIn(numbers)) {
-      const qi = quiz.result.questions.findIndex((q) => String(q.number) === String(n))
-      if (qi === -1) continue
-      quiz.result.issues.push({
-        severity: 'warning',
-        message: `When the app tidied this Doc, it ${what} When you have, delete the “Check:” note about it ${where}.`,
-        line: quiz.result.questions[qi].line,
-        question: qi,
-      })
-    }
+    for (const n of numbersIn(numbers)) out.push({ title, number: n, what, inNotes })
+  })
+  return out
+}
+
+export function addGuessWarnings(lines: DocLine[], quizzes: Array<{ title: string | null; result: ParseResult }>): void {
+  for (const note of guessNotes(lines)) {
+    const quiz = note.title ? quizzes.find((q) => q.title === note.title) : quizzes.length === 1 ? quizzes[0] : undefined
+    if (!quiz) continue
+    const qi = quiz.result.questions.findIndex((q) => String(q.number) === String(note.number))
+    if (qi === -1) continue
+    const where = note.inNotes ? `under “${NOTES_TITLE}” at the end of the tab` : 'at the top of the tab'
+    quiz.result.issues.push({
+      severity: 'warning',
+      message: `When the app tidied this Doc, it ${note.what} When you have, delete the “Check:” note about it ${where}.`,
+      line: quiz.result.questions[qi].line,
+      question: qi,
+    })
+  }
+}
+
+/**
+ * The guessed-answer notes of a tab being tidied again, written as new notes for the new tab. In
+ * the tidied tab a guessed answer is an ordinary "*b)", so without these the next tab would lose
+ * the warning that a person still has to check it. Only notes whose quiz and question still exist.
+ */
+export function carriedGuessNotes(lines: DocLine[], quizzes: Array<{ title: string | null; questionNumbers: Array<number | null> }>): string[] {
+  const several = quizzes.length > 1
+  return guessNotes(lines).flatMap((note) => {
+    const quiz = note.title ? quizzes.find((q) => q.title === note.title) : quizzes.length === 1 ? quizzes[0] : undefined
+    if (!quiz || !quiz.questionNumbers.some((n) => n === note.number)) return []
+    return [`${several && quiz.title ? `${quiz.title} · ` : ''}Question ${note.number}: ${note.what}`]
   })
 }

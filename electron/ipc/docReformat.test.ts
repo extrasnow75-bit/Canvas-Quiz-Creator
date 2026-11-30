@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DocLine } from './quizModel'
-import { reformatDocument, problemsOf, addGuessWarnings } from './docReformat'
+import { reformatDocument, problemsOf, addGuessWarnings, carriedGuessNotes } from './docReformat'
 import { parseQuiz } from './quizFormat'
 
 const t = (text: string, extra: Partial<DocLine> = {}): DocLine => ({ text, bold: false, bullet: false, heading: false, ...extra })
@@ -135,5 +135,24 @@ describe('guessed answers in a Reformatted questions tab', () => {
     const warning = guessIn(1)
     expect(warning).toMatchObject({ question: 0 })
     expect(warning?.message).toMatch(/^When the app tidied this Doc, it marked b\) y correct, because it was the only highlighted choice/)
+  })
+})
+
+describe('tidying a tab the app already tidied', () => {
+  it('carries the guessed-answer notes into the new tab', () => {
+    const tab = [
+      h(1, 'Quiz 1'), t('1) Pick'), t('*a) x'), t('b) y'),
+      h(1, 'Quiz 2'), t('1) Pick'), t('a) x'), t('*b) y'),
+      h(2, 'Notes from the app'),
+      h(3, 'Quiz 2'),
+      t('Check: Question 1: marked b) y correct, because it was the only bold choice and no choice had an asterisk. Check this is the right answer.'),
+      t('Check: Question 9: marked b) y correct, because it was the only bold choice and no choice had an asterisk. Check this is the right answer.'),
+    ]
+    const notes = carriedGuessNotes(tab, [
+      { title: 'Quiz 1', questionNumbers: [1] },
+      { title: 'Quiz 2', questionNumbers: [1] },
+    ])
+    // Question 9 no longer exists, so its note is dropped.
+    expect(notes).toEqual(['Quiz 2 · Question 1: marked b) y correct, because it was the only bold choice and no choice had an asterisk. Check this is the right answer.'])
   })
 })

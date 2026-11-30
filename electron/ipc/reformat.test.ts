@@ -262,3 +262,13 @@ describe('points for questions with none', () => {
     expect(fixed.lines.filter((l) => l.changed).map((l) => l.text)).toEqual(['Points: 1', 'Points: 1'])
   })
 })
+
+describe('very long lines', () => {
+  it('stay fast when padded with thousands of spaces', () => {
+    const mk = (text: string): DocLine => ({ text, bold: false, bullet: false, heading: false })
+    const pad = ' \u2003'.repeat(3000)
+    const t0 = Date.now()
+    reformatQuiz([mk('Points: 1'), mk(`1) Question${pad}x`), mk(`a) y${pad}`), mk('*b) z')])
+    expect(Date.now() - t0).toBeLessThan(1000)
+  })
+})

@@ -110,6 +110,27 @@ describe('the notes', () => {
     ])
   })
 
+  it('keeps " · " inside a quiz title or an answer', () => {
+    expect(
+      groupNotes({
+        check: ['Unit 3 · Midterm · Question 1: marked c) 2 · 3 correct.', 'Unit 4 · Question 2: lettered.'],
+        needsPerson: [],
+        order: ['Unit 3 · Midterm', 'Unit 4'],
+      }),
+    ).toEqual([
+      { title: 'Unit 3 · Midterm', needsPerson: [], check: ['Question 1: marked c) 2 · 3 correct.'] },
+      { title: 'Unit 4', needsPerson: [], check: ['Question 2: lettered.'] },
+    ])
+    // One quiz: notes carry no title, so nothing is split off.
+    expect(groupNotes({ check: ['Question 3: marked c) 2 · 3 correct.'], needsPerson: [], order: ['Quiz'] })).toEqual([
+      { title: null, needsPerson: [], check: ['Question 3: marked c) 2 · 3 correct.'] },
+    ])
+  })
+
+  it('says "Question" for the same question listed twice', () => {
+    expect(mergeNotes(['Question 1: x.', 'Question 1: x.'])).toEqual(['Question 1: x.'])
+  })
+
   it('writes no notes section when there is nothing to say', () => {
     const r = reformatQuiz(['Points: 1', '1) Pick', '*a) x', 'b) y'].map((text) => ({ text, bold: false, bullet: false, heading: false })))
     const text = (fillTabRequests('t.1', r.lines, { check: [], needsPerson: [] }, when)[0] as any).insertText.text as string

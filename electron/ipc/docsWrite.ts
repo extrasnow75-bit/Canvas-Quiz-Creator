@@ -86,19 +86,25 @@ export function mergeNotes(messages: string[]): string[] {
   return [...groups].map(([key, numbers]) => {
     if (!key.startsWith('Q\u0000')) return key
     const text = key.slice(2)
-    return numbers.length === 1 ? `Question ${numbers[0]}: ${text}` : `Questions ${ranges(numbers)}: ${text}`
+    const distinct = [...new Set(numbers)]
+    return distinct.length === 1 ? `Question ${distinct[0]}: ${text}` : `Questions ${ranges(distinct)}: ${text}`
   })
 }
 
 /** The notes, by quiz, in the order the quizzes come. Messages carry "Quiz title · " when the Doc has several. */
 export function groupNotes(notes: HeaderNotes): Array<{ title: string | null; needsPerson: string[]; check: string[] }> {
   const groups = new Map<string, { title: string | null; needsPerson: string[]; check: string[] }>()
+  // A note starts with its quiz's title only when the Doc has several quizzes. Match it against the
+  // quizzes' real titles, longest first, rather than splitting at " · ": a title or an answer can
+  // contain " · " itself ("Unit 3 · Midterm", "c) 2 · 3").
+  const titles = (notes.order ?? []).filter((t): t is string => !!t)
+  const several = (notes.order?.length ?? 0) > 1
+  const byLength = [...new Set(titles)].sort((a, b) => b.length - a.length)
   const add = (kind: 'needsPerson' | 'check', message: string) => {
-    const m = message.match(/^(.+?) · (.*)$/s)
-    const title = m ? m[1] : null
+    const title = several ? (byLength.find((t) => message.startsWith(`${t} · `)) ?? null) : null
     const key = title ?? ''
     if (!groups.has(key)) groups.set(key, { title, needsPerson: [], check: [] })
-    groups.get(key)![kind].push(m ? m[2] : message)
+    groups.get(key)![kind].push(title ? message.slice(title.length + 3) : message)
   }
   notes.needsPerson.forEach((t) => add('needsPerson', t))
   notes.check.forEach((t) => add('check', t))

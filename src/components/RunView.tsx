@@ -66,9 +66,9 @@ export function RunView(props: {
                 : 'Starting…'}
             </div>
             <button
-              onClick={props.onStop}
-              disabled={props.stopping}
-              className="flex-shrink-0 px-4 rounded-xl border-2 border-red-700 text-red-700 bg-white font-black text-[13px] flex items-center gap-1.5 disabled:border-gray-500 disabled:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              onClick={() => { if (!props.stopping) props.onStop() }}
+              aria-disabled={props.stopping || undefined}
+              className="flex-shrink-0 px-4 rounded-xl border-2 border-red-700 text-red-700 bg-white font-black text-[13px] flex items-center gap-1.5 aria-disabled:border-gray-500 aria-disabled:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
               <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
               {props.stopping ? 'Stopping after this course' : 'Stop after this course'}
