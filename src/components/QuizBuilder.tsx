@@ -360,6 +360,8 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
   const quizzes = doc?.quizzes ?? []
   const signOff = !!doc && isReformatted(doc)
   const chosen = quizzes.filter((_, i) => plans[i]?.include)
+  /** Quizzes from a reformatted tab that nobody has signed off yet (step 3). */
+  const toCheck = signOff ? quizzes.filter((_, i) => plans[i]?.include && !plans[i]?.checked).length : 0
   /** Quizzes with no question the app can read now, but some once the automatic fixes run. */
   const unreadable = quizzes.filter((q) => q.result.questions.length === 0 && q.fixPreview.questionsAfterFix > 0)
   /** Quizzes with no question the app can find at all, even after the automatic fixes. */
@@ -407,7 +409,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
     if (!p?.include) return
     if (!fits(q, p.engine)) missing.push(`choose the other quiz type for “${p.title}”`)
     if (!p.title.trim()) missing.push('give every quiz a title')
-    if (signOff && !p.checked) missing.push(`tick Checked for “${p.title}”`)
+    if (signOff && !p.checked) missing.push(`sign off “${p.title}” in step 3`)
   })
   if (courses.length === 0) missing.push('tick at least one course')
   const unique = [...new Set(missing)]
@@ -700,7 +702,6 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                     <th scope="col" className="px-2 py-2">Quiz</th>
                     <th scope="col" className="px-2 py-2">Formatting</th>
                     <th scope="col" className="px-2 py-2">Build as</th>
-                    {signOff && <th scope="col" className="px-2 py-2">Checked</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -763,23 +764,12 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                             })}
                           </fieldset>
                         </td>
-                        {signOff && (
-                          <td className="px-2 py-2.5">
-                            <input type="checkbox" checked={p.checked} onChange={(e) => setPlan(i, { checked: e.target.checked })} disabled={!p.include}
-                              aria-label={`A person has checked the reformatted questions in ${p.title}`} className="w-4 h-4 accent-brand" />
-                          </td>
-                        )}
                       </tr>
                     )
                   })}
                 </tbody>
               </table>
             </div>
-            {signOff && (
-              <p className="mt-2 mb-0 text-xs text-gray-700">
-                <b className="text-gray-900">Checked</b> means a person has compared that quiz’s reformatted questions with the originals, including every answer and point value the app changed.
-              </p>
-            )}
             {showQuiz !== null && quizzes[showQuiz] && (
               <ol id={`${id}-qs`} className="mt-3 space-y-2 p-0 m-0 max-h-[480px] overflow-y-auto pr-1" tabIndex={0} aria-label={`Questions in ${plans[showQuiz]?.title}`}>
                 {quizzes[showQuiz].result.questions.map((qq, qi) => (
@@ -791,10 +781,12 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
           </Step>
 
           {/* 3 · Check and fix */}
-          <Step n={3} id={`${id}-s3`} title="Check and fix the questions" color={STEP_TILE.check} icon={<CheckFixIcon />} tone={totals.problems > 0 ? 'warn' : 'done'}
+          <Step n={3} id={`${id}-s3`} title="Check and fix the questions" color={STEP_TILE.check} icon={<CheckFixIcon />} tone={totals.problems > 0 || toCheck > 0 ? 'warn' : 'done'}
             right={totals.problems > 0
               ? <span className="text-[11px] font-black tracking-wide px-3 py-1 rounded-full bg-amber-100 text-amber-900">{totals.problems} TO FIX</span>
-              : <span className="text-[11px] font-black tracking-wide px-3 py-1 rounded-full bg-green-100 text-green-900">READY</span>}
+              : toCheck > 0
+                ? <span className="text-[11px] font-black tracking-wide px-3 py-1 rounded-full bg-amber-100 text-amber-900">{toCheck} TO CHECK</span>
+                : <span className="text-[11px] font-black tracking-wide px-3 py-1 rounded-full bg-green-100 text-green-900">READY</span>}
           >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="rounded-xl bg-slate-50 border border-gray-200 px-3 py-2.5"><b className="block text-[22px] leading-tight">{totals.ready}</b><small className="text-xs text-gray-700">{totals.ready === 1 ? 'question' : 'questions'} ready</small></div>
@@ -882,6 +874,26 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                 <span role="alert"><ErrorText message={reformatError} /></span>
               </p>
             )}
+            {signOff && chosen.length > 0 && (
+              <fieldset className="mt-3 border-0 p-0 m-0">
+                <legend className="text-[13px] font-black text-gray-900 mb-1.5">Sign off each quiz before uploading</legend>
+                <div className="space-y-1.5">
+                  {quizzes.map((q, i) => {
+                    const p = plans[i]
+                    if (!p?.include) return null
+                    return (
+                      <label key={quizKeys(quizzes)[i]} className="flex items-start gap-2.5 p-2.5 rounded-lg border border-gray-300 bg-white cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand">
+                        <input type="checkbox" checked={p.checked} onChange={(e) => setPlan(i, { checked: e.target.checked })} className="mt-0.5 w-[18px] h-[18px] flex-shrink-0 accent-brand" />
+                        <span className="text-[12.5px] text-gray-900">
+                          I compared <b>{p.title || 'this quiz'}</b> with the original questions, including every answer and point value the app read
+                          from the Doc.
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </fieldset>
+            )}
             {/* Gemini, for a change described in plain English: part of checking and fixing. */}
             {signOff && doc.tabId && (
               <RevisionPanel key={`${doc.fileId}:${doc.tabId}:${readCount}`} fileId={doc.fileId} tabId={doc.tabId} hasGemini={hasGemini}
@@ -889,7 +901,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                   setReformat(null)
                   await read(target.fileId, target.name, { tabId: target.tabId ?? undefined, refresh: true, level: doc.level })
                   setPlans((ps) => ps.map((p) => ({ ...p, checked: false })))
-                  setNotice(`Gemini’s change was written to the Revised by Gemini tab at ${stamp}. Check the quizzes again, then tick Checked for each.`)
+                  setNotice(`Gemini’s change was written to the Revised by Gemini tab at ${stamp}. Compare the quizzes again, then sign off each one in step 3.`)
                 }} />
             )}
           </Step>

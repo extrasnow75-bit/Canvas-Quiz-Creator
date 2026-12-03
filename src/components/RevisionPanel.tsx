@@ -204,7 +204,7 @@ export function RevisionPanel(props: {
           )}
           <p className="text-xs text-gray-600 m-0">
             Using it writes to the <b>Revised by Gemini</b> tab, with a new time stamp at the top. The original and the no-AI Reformatted
-            questions tab are not changed. You will need to tick Checked again.
+            questions tab are not changed. You will need to sign off each quiz again in step 3.
           </p>
         </div>
       )}

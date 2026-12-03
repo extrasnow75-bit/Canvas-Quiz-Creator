@@ -59,9 +59,9 @@ export function ReformatReview({ result, onDismiss }: { result: Done; onDismiss(
         <div className="rounded-lg border-2 border-amber-400 bg-amber-50 p-3">
           <h3 className="flex items-center gap-2 text-xs font-black text-amber-900 uppercase tracking-wide m-0">
             <AlertTriangle className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-            Check these answers and points
+            Answers and points the app read from the Doc
           </h3>
-          <p className="mt-1 mb-0 text-xs text-amber-900">These change what students are graded on. Compare each one with the original.</p>
+          <p className="mt-1 mb-0 text-xs text-amber-900">These decide what students are graded on. Check each one is attached to the right question, compared with the original.</p>
           <ul className="mt-2 mb-0 space-y-1 pl-4">
             {graded.map((c, i) => (
               <li key={i} className="text-[12.5px] text-gray-900">
