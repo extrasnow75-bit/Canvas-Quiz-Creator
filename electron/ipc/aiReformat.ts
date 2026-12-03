@@ -281,6 +281,19 @@ export type RevisionCheck =
   | { ok: false; reason: string }
 
 /** Check a requested revision and work out, independently, what it changes. */
+/** Words that show a request is about correct answers or point values. */
+const ASKS_ABOUT_GRADING = /\b(?:answers?|correct|incorrect|right|wrong|key|asterisks?|points?|pts|worth|scor(?:e|es|ing)|grad(?:e|es|ing)|weight)\b|\*/i
+
+/** Whether a person's request mentions correct answers or points, so Gemini may change them. */
+export function asksAboutGrading(instruction: string): boolean {
+  return ASKS_ABOUT_GRADING.test(instruction)
+}
+
+/** Changes to which answer is correct, or to what a question is worth. */
+export function gradingChanges(changes: Array<{ kind: string; message: string }>): Array<{ kind: string; message: string }> {
+  return changes.filter((c) => c.kind === 'answer' || /points change/.test(c.message))
+}
+
 export function checkRevision(current: DocLine[], aiLines: string[], notes: string): RevisionCheck {
   const before = parseQuiz(current)
   const lines = unmarkHeadings(aiLines)

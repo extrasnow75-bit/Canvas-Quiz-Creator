@@ -5,7 +5,7 @@ import { isAllowedExternalUrl, setAllowedCanvasHost } from './ipc/externalLinks'
 import { readSettings, updateSettings } from './ipc/settings'
 import { setCanvasToken, canvasTokenStatus, setGeminiApiKey, geminiKeyStatus, getGeminiApiKey, type CredentialStatus } from './ipc/credentials'
 import { askForLines, validateGeminiKey } from './ipc/gemini'
-import { checkFallback, checkRevision, fallbackPrompt, markHeadings, revisionPrompt } from './ipc/aiReformat'
+import { asksAboutGrading, checkFallback, checkRevision, fallbackPrompt, gradingChanges, markHeadings, revisionPrompt } from './ipc/aiReformat'
 import { createQuizInCourses, findExistingQuizzes, linkedCourses, listCourses, savedOrigin, verifyToken } from './ipc/canvas'
 import { normalizeSite } from './ipc/courseList'
 import { signIn, cancelSignIn, getStatus, clearTokens, verifySignIn } from './ipc/googleAuth'
@@ -758,6 +758,15 @@ ipcMain.handle('quiz:proposeRevision', async (_e, args: { fileId: string; tabId:
     const answer = await askForLines(revisionPrompt(markHeadings(current), args.instruction))
     const checked = checkRevision(current, answer.lines, answer.notes)
     if (!checked.ok) return { ok: false as const, message: checked.reason }
+    // Doc text goes to Gemini with the request, and a line in it could tell Gemini to change answers.
+    // Changes to correct answers or points are kept only when the person's own request is about them.
+    const grading = gradingChanges(checked.changes)
+    if (grading.length > 0 && !asksAboutGrading(args.instruction)) {
+      return {
+        ok: false as const,
+        message: `Gemini’s version also changed correct answers or points (${grading[0].message.replace(/\.$/, '')}${grading.length > 1 ? `, and ${grading.length - 1} more` : ''}), which your request did not ask for, so it was not used. Nothing was written. Ask again; if you do want answers or points changed, say so, for example “mark b) correct in question 3”.`,
+      }
+    }
     const problems = checked.parsed.issues
       .filter((i) => i.severity === 'error')
       .map((i) => {

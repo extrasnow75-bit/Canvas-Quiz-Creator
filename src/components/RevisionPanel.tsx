@@ -25,6 +25,8 @@ export function RevisionPanel(props: {
   const [error, setError] = useState<string | null>(null)
   const [proposal, setProposal] = useState<Proposal | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
+  /** The person has confirmed, separately, the changes to answers and points in this proposal. */
+  const [gradingOk, setGradingOk] = useState<{ for: unknown; ok: boolean }>({ for: null, ok: false })
   const proposalRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -83,6 +85,7 @@ export function RevisionPanel(props: {
   }
 
   const graded = proposal?.changes.filter((c) => c.kind !== 'format') ?? []
+  const gradingConfirmed = graded.length === 0 || (gradingOk.for === proposal && gradingOk.ok)
   const wording = proposal?.changes.filter((c) => c.kind === 'format') ?? []
 
   return (
@@ -148,6 +151,11 @@ export function RevisionPanel(props: {
                   </li>
                 ))}
               </ul>
+              <label className="mt-2.5 flex items-start gap-2 text-[12.5px] font-bold text-gray-900 cursor-pointer">
+                <input type="checkbox" checked={gradingConfirmed} onChange={(e) => setGradingOk({ for: proposal, ok: e.target.checked })}
+                  className="mt-0.5 w-[18px] h-[18px] flex-shrink-0 accent-brand" />
+                I compared each of these with the original, and they are the changes I asked for.
+              </label>
             </div>
           )}
           {wording.length > 0 && (
@@ -174,9 +182,10 @@ export function RevisionPanel(props: {
           )}
           <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => void apply(false)}
-              disabled={busy !== null}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs font-black disabled:bg-gray-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+              onClick={() => { if (busy === null && gradingConfirmed) void apply(false) }}
+              aria-disabled={busy !== null || !gradingConfirmed || undefined}
+              aria-describedby={gradingConfirmed ? undefined : 'revise-grading-why'}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs font-black aria-disabled:bg-gray-200 aria-disabled:text-gray-700 aria-disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
             >
               {busy === 'writing' ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Check className="w-3.5 h-3.5" aria-hidden="true" />}
               {busy === 'writing' ? 'Writing to the tab…' : 'Use this version'}
@@ -189,6 +198,9 @@ export function RevisionPanel(props: {
               <X className="w-3.5 h-3.5" aria-hidden="true" /> Discard
             </button>
           </div>
+          {!gradingConfirmed && (
+            <p id="revise-grading-why" className="m-0 text-xs text-gray-700">To use this version, first tick the box confirming the changes to answers and points.</p>
+          )}
           {confirm && (
             <div role="alert" onKeyDown={(e) => e.key === 'Escape' && setConfirm(null)} className="rounded-lg border border-purple-300 bg-purple-50 p-2.5">
               <p className="m-0 text-[12.5px] text-gray-800">{confirm}</p>

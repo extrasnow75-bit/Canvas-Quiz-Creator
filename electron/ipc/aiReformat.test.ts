@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DocLine } from './quizModel'
-import { checkFallback, checkRevision, fallbackPrompt, revisionPrompt } from './aiReformat'
+import { asksAboutGrading, gradingChanges, checkFallback, checkRevision, fallbackPrompt, revisionPrompt } from './aiReformat'
 import { reformatQuiz } from './reformat'
 import { diffQuizzes } from './quizDiff'
 import { parseQuiz } from './quizFormat'
@@ -175,5 +175,26 @@ describe('the revision list shows every grading change', () => {
     expect(before[0].numeric).toEqual({ kind: 'exact', value: 5 })
     const changes = diffQuizzes(before, after)
     expect(changes.some((c) => c.kind === 'answer' && /numeric answer/.test(c.message))).toBe(true)
+  })
+})
+
+describe('Gemini changes to answers and points', () => {
+  it('counts only requests that are about answers or points', () => {
+    expect(asksAboutGrading('mark b) correct in question 3')).toBe(true)
+    expect(asksAboutGrading('make question 2 worth 5 points')).toBe(true)
+    expect(asksAboutGrading('fix the answer key')).toBe(true)
+    expect(asksAboutGrading('make question 4 a multiple answer question')).toBe(true)
+    expect(asksAboutGrading('fix the typo in question 1')).toBe(false)
+    expect(asksAboutGrading('reword question 2 more clearly')).toBe(false)
+  })
+
+  it('picks out changes to correct answers and points', () => {
+    const picked = gradingChanges([
+      { kind: 'answer', message: 'Question 1: correct answer changes from a) to b).' },
+      { kind: 'grading', message: 'Question 2: points change from 1 to 5.' },
+      { kind: 'format', message: 'Question 3: question text changes.' },
+      { kind: 'grading', message: 'Question 4: type changes from Multiple choice to Essay.' },
+    ])
+    expect(picked.map((c) => c.message)).toEqual(['Question 1: correct answer changes from a) to b).', 'Question 2: points change from 1 to 5.'])
   })
 })

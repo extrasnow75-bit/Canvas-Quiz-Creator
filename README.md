@@ -43,7 +43,7 @@ app changed is highlighted, so the faculty member can compare it with the origin
    wording and invents no point values, and correct answers always come from the faculty member's
    own marks, never from Gemini. Plain-English changes requested from Gemini go to the same tab.
 3. **A person reviews.** The summary lists answer and point changes first. A quiz from a
-   reformatted tab cannot be uploaded until someone ticks **Checked** for it.
+   reformatted tab cannot be uploaded until someone signs it off in step 3.
 4. **Points for questions with none.** When questions have no points, step 3 says how many and
    offers a number (1 to start with). Fix automatically adds that Points line to each of them,
    highlighted. Leave the field empty to add points yourself.
