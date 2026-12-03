@@ -77,8 +77,20 @@ export function isWorkflowColor(rgb?: { red?: number; green?: number; blue?: num
   const g = rgb?.green ?? 0
   const b = rgb?.blue ?? 0
   const green = g > r + 0.04 && g > b + 0.04
-  const purple = b > g + 0.04 && r >= g
-  return green || purple
+  // Purple needs real red and blue, with blue at least level with red: pure blue (#0000ff) and
+  // pinks such as light magenta (#ead1dc) are not purple, and still count as highlights.
+  const purple = b > g + 0.04 && r >= g && r > 0.5 && b > 0.8 && b >= r - 0.02
+  return green || purple || isAppYellow(r, g, b)
+}
+
+/**
+ * The pale yellow this app highlights its own changes with in a Reformatted questions tab
+ * (docsWrite.ts). It says "the app changed this line", never "this is the answer": read as an
+ * answer mark, tidying a tidied tab would mark the one line the app had changed as correct.
+ */
+function isAppYellow(r: number, g: number, b: number): boolean {
+  const near = (x: number, y: number) => Math.abs(x - y) < 0.01
+  return near(r, 1) && near(g, 0.95) && near(b, 0.6)
 }
 
 export function listTabs(doc: DocsDocument): TabInfo[] {

@@ -12,7 +12,7 @@
  *      separate Picker API key, no 403 overlay, no ten-second timeout.
  */
 import { ASK_SUPPORT, supportDetails } from './userMessage'
-import { SUPPORT_CONTACT } from './googleMessages'
+import { SUPPORT_CONTACT, MSG_SIGN_IN_EXPIRED } from './googleMessages'
 import { randomBytes } from 'crypto'
 import { getAccessToken } from './googleAuth'
 import { fetchWithRetry, RequestTimeoutError } from './httpRetry'
@@ -80,10 +80,10 @@ async function parseGoogleError(response: Response): Promise<string> {
  */
 async function driveError(response: Response, noun: string): Promise<Error> {
   if (response.status === 404) {
-    return new Error(`That ${noun} was not found. Check the link and try again.`)
+    return new Error(`That ${noun} was not found. It may have been deleted, or the link may be incomplete. Check the link, or choose the Doc from the list in step 1.`)
   }
   if (response.status === 401) {
-    return new Error('Your Google sign-in has expired. Sign in again under Initial Setup.')
+    return new Error(MSG_SIGN_IN_EXPIRED)
   }
   if (response.status === 403) {
     const detail = (await parseGoogleError(response)).toLowerCase()
@@ -93,8 +93,8 @@ async function driveError(response: Response, noun: string): Promise<Error> {
       detail.includes('insufficient authentication scopes')
     if (scopeProblem) {
       return new Error(
-        'This app was not granted access to your Google Drive. Sign out and sign in again, ' +
-          'and allow Drive access on the Google consent screen.',
+        'The app was not allowed to read your Google Drive. Open Initial setup at the top, sign out of Google, choose Sign in with Google ' +
+          'again, and tick every box on the Google screen that asks what to allow.',
       )
     }
     return new Error(
@@ -106,7 +106,7 @@ async function driveError(response: Response, noun: string): Promise<Error> {
   // The status code and Google's reason string stay out of the sentence: they mean nothing to
   // the person reading it. The detail is logged so it is not lost.
   console.warn(`Google Drive request failed (${response.status})${detail ? `: ${detail}` : ''}`)
-  return new Error('Google Drive could not complete that request. Please try again in a moment.')
+  return new Error(`Google Drive did not respond as expected. Wait a moment, then try again. ${ASK_SUPPORT}`)
 }
 
 /**
@@ -120,7 +120,7 @@ async function driveError(response: Response, noun: string): Promise<Error> {
  */
 function assertFileId(fileId: string): string {
   if (!/^[a-zA-Z0-9_-]+$/.test(fileId)) {
-    throw new Error('That does not look like a Google Drive file id.')
+    throw new Error('That link does not point to a Google Doc. Open the Doc in your browser, copy the address from the address bar, and paste it in step 1, or choose the Doc from the list.')
   }
   return fileId
 }
@@ -148,7 +148,7 @@ async function driveFetch(
       throw new Error(
         creating
           ? 'Google Drive did not answer in time. The file may or may not have been created, so check your Drive before trying again.'
-          : 'Google Drive did not answer in time. Please try again.',
+          : 'Google Drive did not answer in time. Check your internet connection, then try again.',
       )
     }
     throw err
@@ -425,7 +425,7 @@ export async function createGoogleDoc(title: string): Promise<{ fileId: string }
   )
   if (!response.ok) throw await docsError(response)
   const body = (await response.json()) as { documentId?: string }
-  if (!body.documentId) throw new Error('Google created the document but did not say where it is.')
+  if (!body.documentId) throw new Error('Google created the new Doc but did not say where it is. Look in your My Drive for a Doc ending in “Reformatted questions”, then choose it in step 1.')
   return { fileId: body.documentId }
 }
 

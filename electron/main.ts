@@ -5,8 +5,8 @@ import { isAllowedExternalUrl, setAllowedCanvasHost } from './ipc/externalLinks'
 import { readSettings, updateSettings } from './ipc/settings'
 import { setCanvasToken, canvasTokenStatus, setGeminiApiKey, geminiKeyStatus, getGeminiApiKey, type CredentialStatus } from './ipc/credentials'
 import { askForLines, validateGeminiKey } from './ipc/gemini'
-import { checkFallback, checkRevision, fallbackPrompt, markHeadings, revisionPrompt } from './ipc/aiReformat'
-import { createQuizInCourses, listCourses, savedOrigin, verifyToken } from './ipc/canvas'
+import { asksAboutGrading, checkFallback, checkRevision, fallbackPrompt, gradingChanges, markHeadings, revisionPrompt } from './ipc/aiReformat'
+import { createQuizInCourses, findExistingQuizzes, linkedCourses, listCourses, savedOrigin, verifyToken } from './ipc/canvas'
 import { normalizeSite } from './ipc/courseList'
 import { signIn, cancelSignIn, getStatus, clearTokens, verifySignIn } from './ipc/googleAuth'
 import { withJob, cancelJob } from './ipc/jobs'
@@ -22,12 +22,14 @@ import {
   describeDriveFile,
   type ListFilesArgs,
 } from './ipc/googleDrive'
-import { reformatDocument, problemsOf, addGuessWarnings, type DocumentFix } from './ipc/docReformat'
-import { addTabRequest, clearTabRequest, fillTabRequests, isAppHeaderLine, newestAppTab, stampFor, tabUrl, uniqueTabTitle, GEMINI_TAB_TITLE, type HeaderNotes } from './ipc/docsWrite'
+import { reformatDocument, problemsOf, addGuessWarnings, carriedGuessNotes, type DocumentFix } from './ipc/docReformat'
+import { addTabRequest, clearTabRequest, fillTabRequests, withoutAppNotes, newestAppTab, stampFor, tabUrl, uniqueTabTitle, GEMINI_TAB_TITLE, type HeaderNotes } from './ipc/docsWrite'
 import type { FixedLine as WrittenLine } from './ipc/reformat'
 import type { FixedLine, ReformatResult as RuleResult } from './ipc/reformat'
 import { docToLines, listTabs, type DocsDocument } from './ipc/docLines'
 import { parseQuiz } from './ipc/quizFormat'
+import { splitDocument, quizSections } from './ipc/quizSplit'
+import { diffQuizzes } from './ipc/quizDiff'
 import type { DocLine, ProgressEvent, Question, QuizEngine } from './ipc/quizModel'
 import { canBuild, type QuizSettings } from './ipc/quizPayloads'
 import { checkForUpdate, checkNow, RELEASES_PAGE } from './ipc/updateCheck'
@@ -100,7 +102,10 @@ function createWindow(): BrowserWindow {
   registerZoomShortcuts(win)
   win.webContents.on('did-finish-load', () => applyZoomLevel(win, getSavedZoomLevel()))
 
-  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  // The development server address is honoured only when running from source. In the installed
+  // app it would let anything that can set an environment variable load its own page, with the
+  // app's full access to Google, Canvas and Gemini.
+  if (!app.isPackaged && process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else win.loadFile(join(__dirname, '../renderer/index.html'))
   return win
 }
@@ -212,14 +217,14 @@ ipcMain.handle('canvas:getSite', () => savedOrigin())
 ipcMain.handle('canvas:listCourses', async (e, args: { site: string }) => {
   const origin = normalizeSite(args?.site ?? '')
   if (!origin) {
-    return { ok: false as const, message: 'That is not a Canvas site address. It should look like yourschool.instructure.com' }
+    return { ok: false as const, message: 'That is not a Canvas site address. Type boisestatecanvas.instructure.com, then try again.' }
   }
   const host = new URL(origin).host
   const current = savedOrigin()
   const currentHost = current ? new URL(current).host : undefined
   if (host !== currentHost && host !== BUILT_IN_HOST && !approvedHosts.has(host)) {
     if (!(await confirmCanvasHost(windowFor(e), host))) {
-      return { ok: false as const, message: 'Cancelled. No courses were loaded.' }
+      return { ok: false as const, message: 'You chose not to send your Canvas token to that site, so no courses were loaded. To use that site, choose Change site in step 4 again and choose “Use” in the box that appears.' }
     }
   }
   // The saved site is where the token goes, so it changes only once that site has answered.
@@ -233,6 +238,15 @@ ipcMain.handle('canvas:listCourses', async (e, args: { site: string }) => {
 
 ipcMain.handle('canvas:verifyToken', () => verifyToken())
 
+ipcMain.handle('canvas:linkedCourses', (_e, blueprintId: string) => (typeof blueprintId === 'string' ? linkedCourses(blueprintId) : null))
+
+ipcMain.handle('canvas:findExisting', async (_e, args: { courseIds: string[]; titles: string[] }) => {
+  if (!Array.isArray(args?.courseIds) || !Array.isArray(args?.titles)) return { ok: false as const, message: 'The app could not check Canvas for these quizzes. Choose Upload to Canvas again.' }
+  const courseIds = args.courseIds.filter((c): c is string => typeof c === 'string').slice(0, MAX_COURSES)
+  const titles = args.titles.filter((t): t is string => typeof t === 'string').slice(0, MAX_QUIZZES)
+  return findExistingQuizzes(courseIds, titles)
+})
+
 /** A course as the window shows it in the results: only the id is used to reach Canvas. */
 interface RunCourse {
   id: string
@@ -242,7 +256,7 @@ interface RunCourse {
 
 /**
  * The run in progress (or the last one), kept here so a window that reloads mid-run can show it
- * again, and so a second Launch cannot start while one is still going.
+ * again, and so a second upload cannot start while one is still going.
  */
 let activeRun: {
   jobId: string
@@ -294,26 +308,26 @@ ipcMain.handle(
     if (picks.some((q) => q.engine !== 'classic' && q.engine !== 'new' || !Number.isInteger(q.index))) {
       return { ok: false as const, message: 'Each quiz needs Classic Quizzes or New Quizzes. Choose one in step 2.' }
     }
-    if (typeof args.jobId !== 'string' || !args.jobId) return { ok: false as const, message: 'The run could not start. Please try again.' }
+    if (typeof args.jobId !== 'string' || !args.jobId) return { ok: false as const, message: 'The upload could not start. Choose Upload to Canvas again.' }
 
     // Read the Doc again: the questions sent to Canvas are the ones in it now.
     let read: Awaited<ReturnType<typeof readQuizzes>>
     try {
       read = await readQuizzes({ fileId: args.fileId, tabId: args.tabId ?? undefined, refresh: true, level: args.level })
     } catch (err) {
-      return { ok: false as const, message: toUserMessage(err, 'The Google Doc could not be read again before launching.') }
+      return { ok: false as const, message: toUserMessage(err, 'The Google Doc could not be read again before uploading.') }
     }
     if (read.fingerprint !== shownQuizzes.get(args.fileId)) {
       return {
         ok: false as const,
         changed: true as const,
-        message: 'The Google Doc changed since you last read it, so nothing was sent to Canvas. Check the quizzes below, which are the Doc as it is now, then launch again.',
+        message: 'The Google Doc changed since you last read it, so nothing was sent to Canvas. Check the quizzes below, which are the Doc as it is now, then upload again.',
       }
     }
     const list: Array<{ key: string; title: string; engine: QuizEngine; questions: Question[] }> = []
     for (const p of picks) {
       const q = read.quizzes[p.index]
-      if (!q) return { ok: false as const, changed: true as const, message: 'A quiz you chose is no longer in the Doc. Check the quizzes below, then launch again.' }
+      if (!q) return { ok: false as const, changed: true as const, message: 'A quiz you chose is no longer in the Doc. Check the quizzes below, then upload again.' }
       const title = String(p.title ?? '').trim().slice(0, 255)
       if (!title) return { ok: false as const, message: 'Every quiz needs a title. Type one in step 2.' }
       list.push({ key: String(p.index), title, engine: p.engine, questions: q.result.questions.filter((x) => canBuild(x, p.engine)) })
@@ -376,7 +390,7 @@ ipcMain.handle(
         return { ok: true as const, results }
       })
     } catch (err) {
-      run.error = toUserMessage(err, 'Something went wrong while creating the quizzes.')
+      run.error = toUserMessage(err, 'Something went wrong while creating the quizzes. Open each course in Canvas to see what was created before uploading again')
       return { ok: false as const, message: run.error }
     } finally {
       run.done = true
@@ -426,7 +440,7 @@ const appWrites = new Map<string, string>()
  * Read a Google Doc's questions: the document's tabs, and the questions in one of them (the
  * first, or `tabId`). `refresh` fetches it again, after someone has edited it.
  */
-/** What the window was last shown of each Doc, so Launch can tell when the Doc has changed since. */
+/** What the window was last shown of each Doc, so Upload to Canvas can tell when the Doc has changed since. */
 const shownQuizzes = new Map<string, string>()
 
 /** The scoring content of a Doc's quizzes, for telling whether it changed. */
@@ -452,7 +466,7 @@ async function readQuizzes(args: { fileId: string; tabId?: string; refresh?: boo
     throw new Error(`This tab is too long for the app to read (${lines.length.toLocaleString()} lines). Split the questions into smaller Docs or tabs, then try again.`)
   }
   // The Doc's quizzes, each with its questions as they are now and what the automatic fixes would do.
-  const content = lines.filter((l) => !isAppHeaderLine(l.text, l.heading))
+  const content = withoutAppNotes(lines)
   const trial = reformatDocument(content, args.level)
   const several = trial.quizzes.length > 1
   const quizzes = trial.quizzes.map((q, i) => {
@@ -593,7 +607,7 @@ ipcMain.handle('quiz:reformat', async (_e, args: { fileId: string; tabId?: strin
     }
     const tabs = listTabs(doc)
     const tabId = args.tabId && tabs.some((t) => t.id === args.tabId) ? args.tabId : tabs[0]?.id
-    const content = docToLines(doc, tabId).filter((l) => !isAppHeaderLine(l.text, l.heading))
+    const content = withoutAppNotes(docToLines(doc, tabId))
     const options = { defaultPoints: typeof args.defaultPoints === 'number' ? args.defaultPoints : null }
     let fix: DocumentFix = reformatDocument(content, args.level, undefined, options)
 
@@ -635,7 +649,13 @@ ipcMain.handle('quiz:reformat', async (_e, args: { fileId: string; tabId?: strin
 
     const several = fix.quizzes.length > 1
     const problems = fix.quizzes.flatMap((q) => problemsOf(q.title, q.result.parsed, several))
-    const check = fix.changes.filter((c) => c.kind !== 'format').map((c) => c.message)
+    const ownChecks = fix.changes.filter((c) => c.kind !== 'format').map((c) => c.message)
+    // Tidying a tab the app already tidied: its notes about guessed answers carry over.
+    const carried = carriedGuessNotes(
+      docToLines(doc, tabId),
+      fix.quizzes.map((q) => ({ title: q.title, questionNumbers: q.result.parsed.questions.map((x) => x.number) })),
+    )
+    const check = [...ownChecks, ...carried.filter((c) => !ownChecks.includes(c))]
     const questionCount = fix.quizzes.reduce((n, q) => n + q.result.parsed.questions.length, 0)
     const summary = { changes: fix.changes, problems, questionCount, quizCount: fix.quizzes.length, ai }
     const r = { lines: fix.lines }
@@ -647,7 +667,7 @@ ipcMain.handle('quiz:reformat', async (_e, args: { fileId: string; tabId?: strin
     if (!args.useAi && !r.lines.some((l) => l.changed)) return { ok: true as const, nothingChanged: true as const, ...summary }
 
     const when = new Date()
-    const notes = { check, needsPerson: problems }
+    const notes = { check, needsPerson: problems, order: fix.quizzes.map((q) => q.title) }
     const docTitle = doc.title ?? 'Quiz questions'
     let target: { fileId: string; name: string; tabId: string | null; tabTitle: string; inNewDoc: boolean; why?: string } | null = null
     let revisionId: string | null = null
@@ -699,17 +719,38 @@ ipcMain.handle('quiz:reformat', async (_e, args: { fileId: string; tabId?: strin
 })
 
 /** A revision Gemini proposed, held here until a person accepts or discards it. */
-let pendingRevision: { id: string; fileId: string; tabId: string; lines: FixedLine[]; check: string[]; problems: string[] } | null = null
+let pendingRevision: { id: string; fileId: string; tabId: string; lines: FixedLine[]; check: string[]; problems: string[]; order?: Array<string | null> } | null = null
 
 /**
- * "Request changes": ask Gemini to revise the questions in a reformatted tab, and say what the
+ * A revision's notes, quiz by quiz, each with its quiz's title in front ("Quiz 2 · Question 1: …"),
+ * as the app's own fixes write them. Null for a tab with one quiz, or when the quizzes cannot be
+ * paired up (the revision is refused if it changes a quiz title, so they normally can).
+ */
+function notesByQuiz(before: DocLine[], after: FixedLine[]): { check: string[]; problems: string[]; order: Array<string | null> } | null {
+  const asLines = after.map((l) => ({ text: l.text, bold: false, bullet: false, heading: l.heading, headingLevel: l.headingLevel }))
+  const a = quizSections(splitDocument(before))
+  const b = quizSections(splitDocument(asLines))
+  if (b.length < 2 || a.length !== b.length) return null
+  const check: string[] = []
+  const problems: string[] = []
+  b.forEach((quiz, i) => {
+    const prefix = quiz.title ? `${quiz.title} · ` : ''
+    const parsedAfter = parseQuiz(quiz.lines)
+    check.push(...diffQuizzes(parseQuiz(a[i].lines).questions, parsedAfter.questions).filter((c) => c.kind !== 'format').map((c) => prefix + c.message))
+    problems.push(...problemsOf(quiz.title, parsedAfter, true))
+  })
+  return { check, problems, order: b.map((q) => q.title) }
+}
+
+/**
+ * "Ask Gemini for this change": ask Gemini to revise the questions in a reformatted tab, and say what the
  * revision would change. Nothing is written until `quiz:applyRevision`.
  */
 ipcMain.handle('quiz:proposeRevision', async (_e, args: { fileId: string; tabId: string; instruction: string }) => {
   try {
     if (!args.instruction?.trim()) return { ok: false as const, message: 'Type the change you would like in the box first, then choose Ask Gemini for this change.' }
     const doc = (await getGoogleDocStructure(args.fileId)) as DocsDocument
-    const current = docToLines(doc, args.tabId).filter((l) => !isAppHeaderLine(l.text, l.heading))
+    const current = withoutAppNotes(docToLines(doc, args.tabId))
     if (current.length > MAX_GEMINI_LINES) {
       return { ok: false as const, message: `This tab is too long to send to Gemini in one go (${current.length.toLocaleString()} lines). Make the change by hand in the Doc, or move some quizzes to another tab first.` }
     }
@@ -717,19 +758,32 @@ ipcMain.handle('quiz:proposeRevision', async (_e, args: { fileId: string; tabId:
     const answer = await askForLines(revisionPrompt(markHeadings(current), args.instruction))
     const checked = checkRevision(current, answer.lines, answer.notes)
     if (!checked.ok) return { ok: false as const, message: checked.reason }
+    // Doc text goes to Gemini with the request, and a line in it could tell Gemini to change answers.
+    // Changes to correct answers or points are kept only when the person's own request is about them.
+    const grading = gradingChanges(checked.changes)
+    if (grading.length > 0 && !asksAboutGrading(args.instruction)) {
+      return {
+        ok: false as const,
+        message: `Gemini’s version also changed correct answers or points (${grading[0].message.replace(/\.$/, '')}${grading.length > 1 ? `, and ${grading.length - 1} more` : ''}), which your request did not ask for, so it was not used. Nothing was written. Ask again; if you do want answers or points changed, say so, for example “mark b) correct in question 3”.`,
+      }
+    }
     const problems = checked.parsed.issues
       .filter((i) => i.severity === 'error')
       .map((i) => {
         const q = i.question !== null ? checked.parsed.questions[i.question] : null
         return `${q ? `Question ${q.number ?? i.question! + 1}: ` : ''}${i.message}`
       })
+    // The tab's notes go under each quiz's title, as the app's own fixes are: in a tab with several
+    // quizzes, "Question 1" alone does not say which quiz.
+    const byQuiz = notesByQuiz(current, checked.lines)
     pendingRevision = {
       id: randomUUID(),
       fileId: args.fileId,
       tabId: args.tabId,
       lines: checked.lines,
-      check: checked.changes.filter((c) => c.kind !== 'format').map((c) => c.message),
-      problems,
+      check: byQuiz?.check ?? checked.changes.filter((c) => c.kind !== 'format').map((c) => c.message),
+      problems: byQuiz?.problems ?? problems,
+      order: byQuiz?.order,
     }
     return { ok: true as const, proposalId: pendingRevision.id, changes: checked.changes, notes: checked.notes, problems }
   } catch (e) {
@@ -754,7 +808,7 @@ ipcMain.handle('quiz:applyRevision', async (_e, args: { proposalId: string; repl
       return { ok: false as const, needsConfirm: true as const, message: REPLACE_GEMINI_MESSAGE }
     }
     const when = new Date()
-    const { target, revisionId } = await writeGeminiTab(p.fileId, doc, p.lines, { check: p.check, needsPerson: p.problems }, when)
+    const { target, revisionId } = await writeGeminiTab(p.fileId, doc, p.lines, { check: p.check, needsPerson: p.problems, order: p.order }, when)
     if (revisionId) appWrites.set(target.fileId, revisionId)
     pendingRevision = null
     lastDoc = null

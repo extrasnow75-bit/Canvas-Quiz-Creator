@@ -6,7 +6,7 @@ import { ErrorText, cleanErrorMessage } from './ErrorText'
 type Proposal = Extract<ProposeRevisionResult, { ok: true }>
 
 /**
- * "Request changes": ask Gemini to revise the reformatted questions in plain English.
+ * "Ask Gemini for a specific change (optional)" (button: Ask Gemini for this change): ask Gemini to revise the reformatted questions in plain English.
  *
  * Follows Canvas Rubric Creator's repair panel: nothing applies itself. The proposal is shown as
  * the app's own list of what would change, answers and points first, and is written to the tab
@@ -25,6 +25,8 @@ export function RevisionPanel(props: {
   const [error, setError] = useState<string | null>(null)
   const [proposal, setProposal] = useState<Proposal | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
+  /** The person has confirmed, separately, the changes to answers and points in this proposal. */
+  const [gradingOk, setGradingOk] = useState<{ for: unknown; ok: boolean }>({ for: null, ok: false })
   const proposalRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -83,15 +85,16 @@ export function RevisionPanel(props: {
   }
 
   const graded = proposal?.changes.filter((c) => c.kind !== 'format') ?? []
+  const gradingConfirmed = graded.length === 0 || (gradingOk.for === proposal && gradingOk.ok)
   const wording = proposal?.changes.filter((c) => c.kind === 'format') ?? []
 
   return (
-    <section aria-labelledby="revise-h" className="rounded-2xl border-2 border-gray-200 bg-white p-4">
+    <section aria-labelledby="revise-h" className="mt-3 rounded-xl border-2 border-violet-200 bg-violet-50 p-4">
       <div className="flex items-center gap-2 mb-1">
         <Sparkles className="w-4 h-4 text-[#6b4fa3] flex-shrink-0" aria-hidden="true" />
-        <h2 id="revise-h" className="font-black text-[15px] m-0">
-          Change the reformatted questions
-        </h2>
+        <h3 id="revise-h" className="font-black text-[15px] m-0">
+          Ask Gemini for a specific change (optional)
+        </h3>
       </div>
       <p className="text-[13px] text-gray-600 mb-2.5">
         <b className="text-gray-800">By hand, no AI:</b> edit the tab in Google Docs, then choose <b className="text-gray-800">Read again</b>{' '}
@@ -122,9 +125,9 @@ export function RevisionPanel(props: {
             className="w-full border-2 border-gray-500 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-brand focus:ring-2 focus:ring-blue-200 transition"
           />
           <button
-            onClick={() => void ask()}
-            disabled={!instruction.trim() || busy !== null}
-            className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs font-black disabled:bg-gray-200 disabled:text-gray-700 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+            onClick={() => { if (instruction.trim() && busy === null) void ask() }}
+            aria-disabled={!instruction.trim() || busy !== null || undefined}
+            className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs font-black aria-disabled:bg-gray-200 aria-disabled:text-gray-700 aria-disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             {busy === 'asking' ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />}
             {busy === 'asking' ? 'Asking Gemini…' : 'Ask Gemini for this change'}
@@ -148,6 +151,11 @@ export function RevisionPanel(props: {
                   </li>
                 ))}
               </ul>
+              <label className="mt-2.5 flex items-start gap-2 text-[12.5px] font-bold text-gray-900 cursor-pointer">
+                <input type="checkbox" checked={gradingConfirmed} onChange={(e) => setGradingOk({ for: proposal, ok: e.target.checked })}
+                  className="mt-0.5 w-[18px] h-[18px] flex-shrink-0 accent-brand" />
+                I compared each of these with the original, and they are the changes I asked for.
+              </label>
             </div>
           )}
           {wording.length > 0 && (
@@ -174,9 +182,10 @@ export function RevisionPanel(props: {
           )}
           <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => void apply(false)}
-              disabled={busy !== null}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs font-black disabled:bg-gray-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+              onClick={() => { if (busy === null && gradingConfirmed) void apply(false) }}
+              aria-disabled={busy !== null || !gradingConfirmed || undefined}
+              aria-describedby={gradingConfirmed ? undefined : 'revise-grading-why'}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs font-black aria-disabled:bg-gray-200 aria-disabled:text-gray-700 aria-disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
             >
               {busy === 'writing' ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Check className="w-3.5 h-3.5" aria-hidden="true" />}
               {busy === 'writing' ? 'Writing to the tab…' : 'Use this version'}
@@ -189,6 +198,9 @@ export function RevisionPanel(props: {
               <X className="w-3.5 h-3.5" aria-hidden="true" /> Discard
             </button>
           </div>
+          {!gradingConfirmed && (
+            <p id="revise-grading-why" className="m-0 text-xs text-gray-700">To use this version, first tick the box confirming the changes to answers and points.</p>
+          )}
           {confirm && (
             <div role="alert" onKeyDown={(e) => e.key === 'Escape' && setConfirm(null)} className="rounded-lg border border-purple-300 bg-purple-50 p-2.5">
               <p className="m-0 text-[12.5px] text-gray-800">{confirm}</p>
@@ -204,7 +216,7 @@ export function RevisionPanel(props: {
           )}
           <p className="text-xs text-gray-600 m-0">
             Using it writes to the <b>Revised by Gemini</b> tab, with a new time stamp at the top. The original and the no-AI Reformatted
-            questions tab are not changed. You will need to tick Checked again.
+            questions tab are not changed. You will need to sign off each quiz again in step 3.
           </p>
         </div>
       )}

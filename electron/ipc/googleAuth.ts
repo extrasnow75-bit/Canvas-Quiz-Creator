@@ -151,7 +151,7 @@ function focusAppWindow(): void {
 }
 
 /** The person pressed Cancel while the app waited for the browser. The screen shows nothing for it. */
-export const SIGN_IN_STOPPED = 'Google sign-in was cancelled.'
+export const SIGN_IN_STOPPED = 'Google sign-in was cancelled, so you are not signed in. Choose Sign in with Google to try again.'
 
 /** Stops the sign-in that is waiting for the browser, if there is one. */
 let cancelActiveSignIn: (() => void) | null = null

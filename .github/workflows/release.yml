@@ -33,6 +33,10 @@ on:
         required: false
         default: ''
 
+# Read-only unless a job says otherwise: only the release job below may change the repository.
+permissions:
+  contents: read
+
 jobs:
   build:
     strategy:
@@ -44,9 +48,14 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v4
+      # Every outside action is pinned to one exact commit (the version is in the comment), so its
+      # owner cannot change the code this build runs. Update them deliberately, never by tag.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Do not leave GitHub's access key on the machine while third-party packages install.
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           # vite and electron-vite require ^20.19 || >=22.12. Plain "20" resolves to the latest
           # 20.x, which clears that floor only just — 22 leaves room.
@@ -94,7 +103,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Upload installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: installer-${{ matrix.os }}
           # Only the installers themselves — release/ also holds the unpacked app directory,
@@ -126,12 +135,13 @@ jobs:
 
     steps:
       # Only for RELEASE_NOTES.md; the installers come from the build job's artifacts.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           sparse-checkout: RELEASE_NOTES.md
           sparse-checkout-cone-mode: false
+          persist-credentials: false
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
           merge-multiple: true
@@ -256,6 +266,26 @@ jobs:
           Your Canvas token and Gemini key are stored in your operating system's keychain and
           are only sent to Canvas and to Gemini.
           NOTES
+          # Each installer's SHA-256 fingerprint, so anyone can confirm the file they downloaded is
+          # the one this build made. Worked out here, from the files about to be attached.
+          {
+            echo
+            echo "## Check your download (optional)"
+            echo
+            echo "Each file's SHA-256 fingerprint. If the one your computer works out matches, the file is exactly the one GitHub built."
+            echo
+            echo "| File | SHA-256 |"
+            echo "| --- | --- |"
+            for f in artifacts/*; do
+              echo "| $(basename "$f") | \`$(sha256sum "$f" | cut -d' ' -f1)\` |"
+            done
+            echo
+            echo "**On Windows:** open PowerShell and run \`Get-FileHash\` followed by a space and the file's path (you can drag the file into the window)."
+            echo
+            echo "**On a Mac:** open Terminal and run \`shasum -a 256\` followed by a space and the file's path (you can drag the file into the window)."
+            echo
+            echo "Compare the long string it prints with the one above. Upper or lower case does not matter."
+          } >> notes.md
           # `|` as the delimiter for the repo, which contains slashes. The download URL is
           # assembled rather than looked up: GitHub serves release assets at a predictable path,
           # and the rename step above fixes the filename, so the two agree by construction.

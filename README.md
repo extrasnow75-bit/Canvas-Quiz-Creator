@@ -12,19 +12,20 @@ been tested against a real Canvas course.
 
 ## What it does
 
-1. **Quiz questions.** Choose a Google Doc in the Drive picker built into step 1, or paste its
+1. **Choose the Google Doc.** Choose a Google Doc in the Drive picker built into step 1, or paste its
    link. A Doc can hold several quizzes: each heading above a set of questions starts a quiz and
    gives it its title (the app uses the heading level directly above the questions, and you can
    choose another). If the Doc has tabs, choose the tab.
-2. **Which kind of quiz?** The Classic Quizzes and New Quizzes cards say how many of the Doc's
+2. **Choose quizzes and quiz type.** The Classic Quizzes and New Quizzes cards say how many of the Doc's
    quizzes, and questions, fit each. A table sets Classic or New for each quiz, lets you rename or
    leave out a quiz, and shows its questions.
 3. **Check and fix the questions.** How many problems there are, how many the automatic fixes
-   (no AI) can clear, and how many need a person. Gemini is offered only as the last resort.
-4. **Canvas courses.** Tick one or more courses: every quiz in the Doc goes to the same courses.
+   (no AI) can clear, and how many need a person. Each quiz from a reformatted tab is signed off
+   here. Gemini is offered only as the last resort.
+4. **Choose Canvas courses.** Tick one or more courses: every quiz in the Doc goes to the same courses.
    The list shows courses where you are a teacher, TA or designer, including custom roles built on
    those, such as Course Administrator.
-5. **Launch.** Each quiz is created, unpublished, as its chosen type in every course, one at a
+5. **Upload to Canvas.** Each quiz is created, unpublished, as its chosen type in every course, one at a
    time, with results grouped by course and an "Open in Canvas" link for each.
 
 ## Fixing badly formatted questions
@@ -43,7 +44,7 @@ app changed is highlighted, so the faculty member can compare it with the origin
    wording and invents no point values, and correct answers always come from the faculty member's
    own marks, never from Gemini. Plain-English changes requested from Gemini go to the same tab.
 3. **A person reviews.** The summary lists answer and point changes first. A quiz from a
-   reformatted tab cannot be launched until someone ticks **Checked** for it.
+   reformatted tab cannot be uploaded until someone signs it off in step 3.
 4. **Points for questions with none.** When questions have no points, step 3 says how many and
    offers a number (1 to start with). Fix automatically adds that Points line to each of them,
    highlighted. Leave the field empty to add points yourself.
@@ -90,7 +91,7 @@ Under **Initial setup** in the app (the first two are required):
 | --- | --- | --- |
 | **Google sign-in** | Reading the questions | Sign in with Google in the app |
 | **Canvas API token** | Listing courses and creating quizzes | Canvas → Account → Settings → **+ New Access Token** |
-| **Gemini API key** (optional) | Reformatting what the rules cannot, and Request changes | [aistudio.google.com](https://aistudio.google.com/apikey) |
+| **Gemini API key** (optional) | Reformatting what the rules cannot (Ask Gemini to lay out what is left), and changes described in plain English (Ask Gemini for this change) | [aistudio.google.com](https://aistudio.google.com/apikey) |
 
 The Canvas token is encrypted in the operating system's keychain and is only ever sent to the
 Canvas site you choose. The visible part of the app is never given it.

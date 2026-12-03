@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('api', {
     getSite: () => invoke('canvas:getSite'),
     listCourses: (args: { site: string }) => invoke('canvas:listCourses', args),
     verifyToken: () => invoke('canvas:verifyToken'),
+    findExisting: (args: { courseIds: string[]; titles: string[] }) => invoke('canvas:findExisting', args),
+    linkedCourses: (blueprintId: string) => invoke('canvas:linkedCourses', blueprintId),
     createQuizzes: (args: unknown) => invoke('canvas:createQuizzes', args),
     stopAfterCourse: (jobId: string) => invoke('canvas:stopAfterCourse', jobId),
     currentRun: () => invoke('canvas:currentRun'),

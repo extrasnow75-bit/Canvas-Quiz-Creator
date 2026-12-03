@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DocLine } from './quizModel'
-import { reformatDocument, problemsOf, addGuessWarnings } from './docReformat'
+import { reformatDocument, problemsOf, addGuessWarnings, carriedGuessNotes } from './docReformat'
 import { parseQuiz } from './quizFormat'
 
 const t = (text: string, extra: Partial<DocLine> = {}): DocLine => ({ text, bold: false, bullet: false, heading: false, ...extra })
@@ -95,6 +95,28 @@ describe('quizzes copied out of Canvas with question-bank ids', () => {
 })
 
 describe('guessed answers in a Reformatted questions tab', () => {
+  it('reads the notes at the end of the tab, under each quiz’s title', () => {
+    const tab = [
+      h(1, 'Quiz 1'),
+      t('1) Pick'), t('*a) x'), t('b) y'),
+      h(1, 'Quiz 2'),
+      t('1) Pick'), t('a) x'), t('*b) y'),
+      h(2, 'Notes from the app'),
+      t('Things that need a person come first, then things to check.'),
+      h(3, 'Quiz 2'),
+      t('Check: Question 1: marked b) y correct, because it was the only bold choice and no choice had an asterisk. Check this is the right answer.'),
+    ]
+    const quizzes = [
+      { title: 'Quiz 1', result: parseQuiz(tab.slice(1, 4)) },
+      { title: 'Quiz 2', result: parseQuiz(tab.slice(5, 8)) },
+    ]
+    addGuessWarnings(tab, quizzes)
+    expect(quizzes[0].result.issues.some((i) => /^When the app tidied/.test(i.message))).toBe(false)
+    const warning = quizzes[1].result.issues.find((i) => /^When the app tidied/.test(i.message))
+    expect(warning).toMatchObject({ question: 0 })
+    expect(warning?.message).toMatch(/delete the “Check:” note about it under “Notes from the app” at the end of the tab\.$/)
+  })
+
   it('shows the Check note as a warning on its question until the note is deleted', () => {
     const tab = [
       h(6, 'Check: Quiz 2 · Question 1: marked b) y correct, because it was the only highlighted choice and no choice had an asterisk. Check this is the right answer.'),
@@ -113,5 +135,24 @@ describe('guessed answers in a Reformatted questions tab', () => {
     const warning = guessIn(1)
     expect(warning).toMatchObject({ question: 0 })
     expect(warning?.message).toMatch(/^When the app tidied this Doc, it marked b\) y correct, because it was the only highlighted choice/)
+  })
+})
+
+describe('tidying a tab the app already tidied', () => {
+  it('carries the guessed-answer notes into the new tab', () => {
+    const tab = [
+      h(1, 'Quiz 1'), t('1) Pick'), t('*a) x'), t('b) y'),
+      h(1, 'Quiz 2'), t('1) Pick'), t('a) x'), t('*b) y'),
+      h(2, 'Notes from the app'),
+      h(3, 'Quiz 2'),
+      t('Check: Question 1: marked b) y correct, because it was the only bold choice and no choice had an asterisk. Check this is the right answer.'),
+      t('Check: Question 9: marked b) y correct, because it was the only bold choice and no choice had an asterisk. Check this is the right answer.'),
+    ]
+    const notes = carriedGuessNotes(tab, [
+      { title: 'Quiz 1', questionNumbers: [1] },
+      { title: 'Quiz 2', questionNumbers: [1] },
+    ])
+    // Question 9 no longer exists, so its note is dropped.
+    expect(notes).toEqual(['Quiz 2 · Question 1: marked b) y correct, because it was the only bold choice and no choice had an asterisk. Check this is the right answer.'])
   })
 })

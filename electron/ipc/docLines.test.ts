@@ -11,6 +11,16 @@ describe('highlight colours that mean something else', () => {
     expect(isWorkflowColor({ red: 0.91, green: 0.86, blue: 1 })).toBe(true)
   })
 
+  it('ignores the yellow the app highlights its own changes with', () => {
+    // Read as a mark, it would make tidying a tidied tab mark the changed line correct.
+    expect(isWorkflowColor({ red: 1, green: 0.95, blue: 0.6 })).toBe(true)
+    expect(isWorkflowColor({ red: 0.9999, green: 0.9490196, blue: 0.6 })).toBe(true)
+  })
+
+  it('reads pure blue and light magenta as highlights, not workflow purple', () => {
+    for (const c of ['#0000ff', '#ead1dc']) expect(isWorkflowColor(hex(c))).toBe(false)
+  })
+
   it('still reads yellow, orange and other highlights', () => {
     for (const c of ['#ffff00', '#fff2cc', '#ffe599', '#ff9900', '#fce5cd', '#cfe2f3', '#00ffff', '#f4cccc']) expect(isWorkflowColor(hex(c))).toBe(false)
   })

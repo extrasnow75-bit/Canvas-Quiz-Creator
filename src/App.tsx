@@ -157,11 +157,11 @@ export default function App() {
 
           <nav
             aria-label="App controls"
-            className="flex items-center justify-between gap-4 px-4 min-h-11 py-1.5 bg-white border-b border-gray-200 flex-shrink-0"
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 min-h-11 py-1.5 bg-white border-b border-gray-200 flex-shrink-0"
             style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           >
             <span className="text-xs text-gray-600">Turn quiz questions in a Google Doc into Canvas quizzes</span>
-            <div className="flex items-center gap-3 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-3">
               <ZoomControl />
               <button
                 ref={helpButtonRef}

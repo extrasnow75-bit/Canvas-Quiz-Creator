@@ -25,6 +25,7 @@
 import { app, safeStorage } from 'electron'
 import { join } from 'path'
 import { readFileSync, writeFileSync, existsSync } from 'fs'
+import { SUPPORT_CONTACT } from './googleMessages'
 
 const CREDS_PATH = join(app.getPath('userData'), 'credentials.enc')
 
@@ -49,8 +50,8 @@ export interface CredentialStatus {
  * have no way to know the difference.
  */
 export const KEYCHAIN_UNAVAILABLE =
-  'Your operating system keychain is not available, so credentials cannot be stored securely. ' +
-  'Nothing has been saved. On Linux this usually means no keyring service is running.'
+  'Your computer’s secure password storage is not available, so the app cannot safely save your sign-ins and keys. ' +
+  'Nothing has been saved. Restart your computer and try again. If it keeps happening, contact ' + SUPPORT_CONTACT + '.'
 
 function readAll(): StoredCredentials {
   if (!existsSync(CREDS_PATH)) return {}
@@ -105,7 +106,7 @@ export function canvasTokenStatus(): CredentialStatus {
 // ─── Gemini API key ───────────────────────────────────────────────────────────
 //
 // Optional. Without it the reformatter works by rule alone; with it, Gemini untangles what the
-// rules could not, and "Request changes" is available. Same keychain store as the Canvas token.
+// rules could not, and "Ask Gemini for this change" is available. Same keychain store as the Canvas token.
 
 export function setGeminiApiKey(key: string | null): void {
   const creds = readAll()

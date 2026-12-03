@@ -163,6 +163,12 @@ declare global {
           { ok: true; site: string; courses: CourseChoice[] } | { ok: false; message: string }
         >
         verifyToken(): Promise<{ ok: boolean; name?: string; message?: string }>
+        /** The courses a Blueprint course syncs to, or null when Canvas will not say. */
+        linkedCourses(blueprintId: string): Promise<string[] | null>
+        /** Which of these quiz titles each course already has in Canvas, Classic or New. */
+        findExisting(args: { courseIds: string[]; titles: string[] }): Promise<
+          { ok: true; found: Array<{ courseId: string; title: string }>; unchecked: string[] } | { ok: false; message: string }
+        >
         createQuizzes(args: {
           fileId: string
           tabId: string | null
