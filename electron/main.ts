@@ -6,7 +6,7 @@ import { readSettings, updateSettings } from './ipc/settings'
 import { setCanvasToken, canvasTokenStatus, setGeminiApiKey, geminiKeyStatus, getGeminiApiKey, type CredentialStatus } from './ipc/credentials'
 import { askForLines, validateGeminiKey } from './ipc/gemini'
 import { checkFallback, checkRevision, fallbackPrompt, markHeadings, revisionPrompt } from './ipc/aiReformat'
-import { createQuizInCourses, listCourses, savedOrigin, verifyToken } from './ipc/canvas'
+import { createQuizInCourses, findExistingQuizzes, listCourses, savedOrigin, verifyToken } from './ipc/canvas'
 import { normalizeSite } from './ipc/courseList'
 import { signIn, cancelSignIn, getStatus, clearTokens, verifySignIn } from './ipc/googleAuth'
 import { withJob, cancelJob } from './ipc/jobs'
@@ -237,6 +237,13 @@ ipcMain.handle('canvas:listCourses', async (e, args: { site: string }) => {
 })
 
 ipcMain.handle('canvas:verifyToken', () => verifyToken())
+
+ipcMain.handle('canvas:findExisting', async (_e, args: { courseIds: string[]; titles: string[] }) => {
+  if (!Array.isArray(args?.courseIds) || !Array.isArray(args?.titles)) return { ok: false as const, message: 'The app could not check Canvas for these quizzes. Choose Upload to Canvas again.' }
+  const courseIds = args.courseIds.filter((c): c is string => typeof c === 'string').slice(0, MAX_COURSES)
+  const titles = args.titles.filter((t): t is string => typeof t === 'string').slice(0, MAX_QUIZZES)
+  return findExistingQuizzes(courseIds, titles)
+})
 
 /** A course as the window shows it in the results: only the id is used to reach Canvas. */
 interface RunCourse {

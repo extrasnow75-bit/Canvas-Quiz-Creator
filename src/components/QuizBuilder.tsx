@@ -153,7 +153,8 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
   const [retryPending, setRetryPending] = useState(false)
   /** "title|engine|courseId" for every quiz created (even partly) this session: Upload to Canvas warns before making it twice. */
   const [created, setCreated] = useState<string[]>([])
-  const [dupConfirm, setDupConfirm] = useState<string | null>(null)
+  /** Quizzes already in Canvas: shown before uploading, with the choice to make second copies anyway. */
+  const [dupConfirm, setDupConfirm] = useState<{ heading: string; items: string[]; note: string } | null>(null)
   const resultsRef = useRef<HTMLHeadingElement>(null)
   const runIdRef = useRef<string | null>(null)
   /** Only the newest read may change the screen: an older one that answers late is ignored. */
@@ -416,13 +417,39 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
   const launch = async (confirmedDuplicate = false) => {
     if (!doc || unique.length > 0 || launching || running) return
     const picks = quizzes.flatMap((q, i) => (plans[i]?.include ? [{ index: q.index, title: plans[i].title.trim(), engine: plans[i].engine }] : []))
-    const repeats = picks.filter((p) => courses.some((c) => created.includes(`${p.title}|${p.engine}|${c.id}`)))
-    if (repeats.length > 0 && !confirmedDuplicate) {
-      setDupConfirm(
-        `${repeats.length === 1 ? `“${repeats[0].title}” was` : `${plural(repeats.length, 'quiz', 'quizzes')} were`} already created in ${repeats.length === 1 ? 'some of these courses' : 'some of these courses'} this session. Uploading again makes a second copy in each. To add to the courses you have not done yet, untick the others in step 4 first.`,
-      )
-      setTimeout(() => document.getElementById(`${id}-dup-text`)?.focus(), 0)
-      return
+    if (!confirmedDuplicate) {
+      // Ask Canvas which of these titles each course already has, Classic or New, made by anyone at
+      // any time. Uploads made in this session count too, in case Canvas has not listed them yet.
+      setLaunching(true)
+      const check = await window.api.canvas
+        .findExisting({ courseIds: courses.map((c) => c.id), titles: picks.map((p) => p.title) })
+        .catch(() => ({ ok: false as const, message: 'The app could not reach Canvas to check.' }))
+      setLaunching(false)
+      const norm = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase()
+      const already = new Map<string, Set<string>>() // title → course ids
+      const add = (title: string, courseId: string) => already.set(title, (already.get(title) ?? new Set()).add(courseId))
+      if (check.ok) for (const f of check.found) {
+        const p = picks.find((x) => norm(x.title) === norm(f.title))
+        if (p) add(p.title, f.courseId)
+      }
+      for (const p of picks) for (const c of courses) if (created.includes(`${p.title}|${p.engine}|${c.id}`)) add(p.title, c.id)
+      const nameOf = (courseId: string) => courses.find((c) => c.id === courseId)?.name ?? `course ${courseId}`
+      const list = (names: string[]) => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+      const items = [...already].map(([title, ids]) => `“${title}” is already in ${list([...ids].map(nameOf))}.`)
+      const unchecked = check.ok ? check.unchecked.map(nameOf) : []
+      if (!check.ok) items.push(`The app could not check Canvas for quizzes that are already there. ${check.message}`)
+      else if (unchecked.length) items.push(`The app could not check ${list(unchecked)}, so it may already have these quizzes.`)
+      if (items.length > 0) {
+        setDupConfirm({
+          heading: already.size > 0 ? 'Some of these quizzes are already in Canvas.' : 'The app could not check every course.',
+          items,
+          note: already.size > 0
+            ? 'Uploading makes a second copy in each of those courses. To skip them, untick those courses in step 4, or untick the quizzes in step 2.'
+            : 'Open those courses in Canvas to check, or upload anyway.',
+        })
+        setTimeout(() => document.getElementById(`${id}-dup-text`)?.focus(), 0)
+        return
+      }
     }
     setDupConfirm(null)
     setLaunching(true)
@@ -942,13 +969,18 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
       {dupConfirm && (
         <div role="alert" aria-labelledby={`${id}-dup-text`} onKeyDown={(e) => e.key === 'Escape' && setDupConfirm(null)}
           className="p-3.5 bg-amber-50 border-2 border-amber-300 rounded-xl">
-          <p id={`${id}-dup-text`} tabIndex={-1} className="focus:outline-none text-[12.5px] text-gray-900 m-0 flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0 text-amber-700" aria-hidden="true" /> {dupConfirm}
-          </p>
+          <div id={`${id}-dup-text`} tabIndex={-1} className="focus:outline-none text-[12.5px] text-gray-900 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0 text-amber-700" aria-hidden="true" />
+            <div>
+              <b>{dupConfirm.heading}</b>
+              <ul className="my-1.5 pl-4 list-disc space-y-0.5">{dupConfirm.items.map((t) => <li key={t}>{t}</li>)}</ul>
+              <p className="m-0">{dupConfirm.note}</p>
+            </div>
+          </div>
           <div className="flex flex-wrap gap-2 mt-2.5">
             <button id={`${id}-dup`} onClick={() => void launch(true)}
               className="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs font-black focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
-              Make second copies
+              {dupConfirm.heading.startsWith('Some') ? 'Make second copies anyway' : 'Upload anyway'}
             </button>
             <button onClick={() => { setDupConfirm(null); document.getElementById(`${id}-launch`)?.focus() }}
               className="px-3.5 py-2 rounded-lg border border-gray-500 bg-white text-gray-800 text-xs font-bold hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
@@ -961,7 +993,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
       <button id={`${id}-launch`} onClick={() => void launch()} aria-disabled={unique.length > 0 || busy || undefined} aria-describedby={`${id}-launch-why`}
         className="w-full flex items-center justify-center gap-2.5 rounded-xl py-3 font-black text-sm transition bg-brand hover:bg-brand-dark text-white aria-disabled:bg-gray-200 aria-disabled:text-gray-700 aria-disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
         {launching ? <Loader2 className="w-[18px] h-[18px] animate-spin" aria-hidden="true" /> : <Rocket engine={launchEngines.length === 1 ? (launchEngines[0] ?? 'new') : 'new'} size={18} color="currentColor" />}
-        {launching ? 'Checking the Doc and starting…' : launchLabel}
+        {launching ? 'Checking Canvas and the Doc…' : launchLabel}
       </button>
       <p id={`${id}-launch-why`} className="text-xs text-gray-700 text-center m-0">
         {unique.length > 0 ? `To upload: ${unique.slice(0, 4).join('; ')}${unique.length > 4 ? '; …' : ''}.` : 'Every quiz is created unpublished, one course at a time. A failure in one does not stop the others.'}

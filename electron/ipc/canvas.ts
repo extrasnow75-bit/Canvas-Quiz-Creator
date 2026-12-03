@@ -146,6 +146,70 @@ export async function listCourses(
   }
 }
 
+// ─── Quizzes already in a course ───────────────────────────────────────────────
+
+/** Every quiz title on one Canvas list, following its pages. Null when Canvas would not give the list. */
+async function quizTitlesAt(origin: string, firstUrl: string, token: string): Promise<string[] | null> {
+  const titles: string[] = []
+  let url: string | null = firstUrl
+  for (let page = 0; url && page < 20; page++) {
+    const response = await fetchWithRetry(url, { headers: authHeaders(token) }, { idempotent: true })
+    if (!response.ok) return page === 0 ? null : titles
+    const body = await readJson<unknown>(response)
+    const items = Array.isArray(body) ? body : []
+    for (const item of items) {
+      const title = (item as { title?: unknown })?.title
+      if (typeof title === 'string') titles.push(title)
+    }
+    url = nextPageUrl(response.headers.get('link'), origin)
+  }
+  return titles
+}
+
+/**
+ * Which of these quiz titles each course already has, Classic or New, whoever made it and whenever.
+ * Titles match ignoring case and spacing. A course Canvas would not list quizzes for is returned in
+ * `unchecked`, so the person is told rather than reassured.
+ */
+export async function findExistingQuizzes(
+  courseIds: string[],
+  titles: string[],
+): Promise<{ ok: true; found: Array<{ courseId: string; title: string }>; unchecked: string[] } | { ok: false; message: string }> {
+  const origin = savedOrigin()
+  if (!origin) return { ok: false, message: NO_SITE_MESSAGE }
+  const token = getCanvasToken()
+  if (!token) return { ok: false, message: NO_TOKEN_MESSAGE }
+  const norm = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase()
+  const wanted = new Map(titles.map((t) => [norm(t), t]))
+  const found: Array<{ courseId: string; title: string }> = []
+  const unchecked: string[] = []
+  for (const raw of courseIds) {
+    let courseId: string
+    try {
+      courseId = assertCourseId(raw)
+    } catch {
+      unchecked.push(raw)
+      continue
+    }
+    try {
+      const [classic, fresh] = await Promise.all([
+        quizTitlesAt(origin, `${origin}/api/v1/courses/${courseId}/quizzes?per_page=100`, token),
+        // New Quizzes may not be turned on in the course: then there are none to find.
+        quizTitlesAt(origin, `${origin}/api/quiz/v1/courses/${courseId}/quizzes?per_page=100`, token),
+      ])
+      if (classic === null && fresh === null) {
+        unchecked.push(courseId)
+        continue
+      }
+      const here = new Set([...(classic ?? []), ...(fresh ?? [])].map(norm))
+      for (const [key, title] of wanted) if (here.has(key)) found.push({ courseId, title })
+    } catch {
+      unchecked.push(courseId)
+    }
+  }
+  return { ok: true, found, unchecked }
+}
+
 // ─── Creating a quiz ───────────────────────────────────────────────────────────
 
 function courseListMessage(status: number, detail: string): string {
