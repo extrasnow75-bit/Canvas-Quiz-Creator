@@ -112,7 +112,7 @@ export function MultiCoursePicker({ selected, onChange, site, onSiteChange, onTo
         <div>
           <p className="m-0 text-[11px] font-black tracking-wider text-gray-700">STEP 4</p>
           <h2 id={`${id}-h`} className="font-black text-[15px] m-0">
-            Canvas courses
+            Choose Canvas courses
           </h2>
         </div>
         <span className="ml-auto text-xs text-gray-700 flex flex-wrap items-center gap-1.5">

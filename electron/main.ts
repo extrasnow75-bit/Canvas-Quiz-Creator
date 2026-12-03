@@ -102,7 +102,10 @@ function createWindow(): BrowserWindow {
   registerZoomShortcuts(win)
   win.webContents.on('did-finish-load', () => applyZoomLevel(win, getSavedZoomLevel()))
 
-  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  // The development server address is honoured only when running from source. In the installed
+  // app it would let anything that can set an environment variable load its own page, with the
+  // app's full access to Google, Canvas and Gemini.
+  if (!app.isPackaged && process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else win.loadFile(join(__dirname, '../renderer/index.html'))
   return win
 }

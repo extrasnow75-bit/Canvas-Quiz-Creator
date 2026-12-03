@@ -386,7 +386,9 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
       ),
     }
   }, [quizzes, plans])
-  const tidyLabel = totals.auto > 0 ? `Fix ${totals.auto} automatically` : 'Tidy the formatting automatically'
+  // One name for the button wherever it is mentioned; the count, when there is one, goes beside it.
+  const tidyLabel = 'Fix automatically'
+  const tidyCount = totals.auto > 0 ? ` (${totals.auto})` : ''
 
   const dp = Number(defaultPoints)
   const pointsInvalid = defaultPoints.trim() !== '' && !(Number.isFinite(dp) && dp >= 0 && dp <= 1000)
@@ -503,7 +505,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
   return (
     <div className="space-y-3.5">
       {/* 1 · The Doc */}
-      <Step n={1} id={`${id}-s1`} title="Quiz questions" color={STEP_TILE.doc} icon={<DocIcon />} tone={doc ? 'done' : 'active'}
+      <Step n={1} id={`${id}-s1`} title="Choose the Google Doc" color={STEP_TILE.doc} icon={<DocIcon />} tone={doc ? 'done' : 'active'}
         right={doc && (
           <span className="flex gap-2">
             <button onClick={() => { if (!busy) void read(doc.fileId, doc.name, { tabId: doc.tabId ?? undefined, refresh: true, level: doc.level }) }} aria-disabled={busy || undefined}
@@ -582,7 +584,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
       {doc && (
         <>
           {/* 2 · Which kind of quiz */}
-          <Step n={2} id={`${id}-s2`} title="Which kind of quiz?" color={STEP_TILE.engine} icon={<Rocket engine="classic" size={20} />}>
+          <Step n={2} id={`${id}-s2`} title="Choose quizzes and quiz type" color={STEP_TILE.engine} icon={<Rocket engine="classic" size={20} />}>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {(['classic', 'new'] as const).map((e) => {
                 const s = engineSummary(e)
@@ -785,7 +787,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
               <button onClick={() => { if (!fixOff) void runReformat(false) }} aria-disabled={fixOff || undefined}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-[13px] font-black aria-disabled:bg-gray-200 aria-disabled:text-gray-700 aria-disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
                 {reformatBusy === 'rules' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Wand2 className="w-4 h-4" aria-hidden="true" />}
-                {reformatBusy === 'rules' ? 'Fixing…' : tidyLabel}
+                {reformatBusy === 'rules' ? 'Fixing…' : tidyLabel + tidyCount}
               </button>
               <span className="text-xs text-gray-600">No AI. Writes a new “Reformatted questions” tab in the Doc, with changes highlighted; the original is not changed.</span>
             </div>
@@ -826,18 +828,19 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                 <span role="alert"><ErrorText message={reformatError} /></span>
               </p>
             )}
+            {/* Gemini, for a change described in plain English: part of checking and fixing. */}
+            {signOff && doc.tabId && (
+              <RevisionPanel key={`${doc.fileId}:${doc.tabId}:${readCount}`} fileId={doc.fileId} tabId={doc.tabId} hasGemini={hasGemini}
+                onApplied={async (stamp, target) => {
+                  setReformat(null)
+                  await read(target.fileId, target.name, { tabId: target.tabId ?? undefined, refresh: true, level: doc.level })
+                  setPlans((ps) => ps.map((p) => ({ ...p, checked: false })))
+                  setNotice(`Gemini’s change was written to the Revised by Gemini tab at ${stamp}. Check the quizzes again, then tick Checked for each.`)
+                }} />
+            )}
           </Step>
 
           {reformat && <ReformatReview result={reformat} onDismiss={() => { setReformat(null); setTimeout(() => document.getElementById(`${id}-s3`)?.focus(), 0) }} />}
-          {signOff && doc.tabId && (
-            <RevisionPanel key={`${doc.fileId}:${doc.tabId}:${readCount}`} fileId={doc.fileId} tabId={doc.tabId} hasGemini={hasGemini}
-              onApplied={async (stamp, target) => {
-                setReformat(null)
-                await read(target.fileId, target.name, { tabId: target.tabId ?? undefined, refresh: true, level: doc.level })
-                setPlans((ps) => ps.map((p) => ({ ...p, checked: false })))
-                setNotice(`Gemini’s change was written to the Revised by Gemini tab at ${stamp}. Check the quizzes again, then tick Checked for each.`)
-              }} />
-          )}
         </>
       )}
 

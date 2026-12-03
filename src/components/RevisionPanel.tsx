@@ -6,7 +6,7 @@ import { ErrorText, cleanErrorMessage } from './ErrorText'
 type Proposal = Extract<ProposeRevisionResult, { ok: true }>
 
 /**
- * "Change the reformatted questions" (button: Ask Gemini for this change): ask Gemini to revise the reformatted questions in plain English.
+ * "Ask Gemini for a specific change (optional)" (button: Ask Gemini for this change): ask Gemini to revise the reformatted questions in plain English.
  *
  * Follows Canvas Rubric Creator's repair panel: nothing applies itself. The proposal is shown as
  * the app's own list of what would change, answers and points first, and is written to the tab
@@ -86,12 +86,12 @@ export function RevisionPanel(props: {
   const wording = proposal?.changes.filter((c) => c.kind === 'format') ?? []
 
   return (
-    <section aria-labelledby="revise-h" className="rounded-2xl border-2 border-gray-200 bg-white p-4">
+    <section aria-labelledby="revise-h" className="mt-3 rounded-xl border-2 border-violet-200 bg-violet-50 p-4">
       <div className="flex items-center gap-2 mb-1">
         <Sparkles className="w-4 h-4 text-[#6b4fa3] flex-shrink-0" aria-hidden="true" />
-        <h2 id="revise-h" className="font-black text-[15px] m-0">
-          Change the reformatted questions
-        </h2>
+        <h3 id="revise-h" className="font-black text-[15px] m-0">
+          Ask Gemini for a specific change (optional)
+        </h3>
       </div>
       <p className="text-[13px] text-gray-600 mb-2.5">
         <b className="text-gray-800">By hand, no AI:</b> edit the tab in Google Docs, then choose <b className="text-gray-800">Read again</b>{' '}
