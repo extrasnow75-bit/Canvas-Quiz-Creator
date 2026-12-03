@@ -27,6 +27,9 @@ export function RunView(props: {
   headingRef: React.RefObject<HTMLHeadingElement | null>
   onStop(): void
   onBack(): void
+  /** Upload again, to only the course and quiz pairs that failed. */
+  onRetryFailed(): void
+  onNewDoc(): void
 }) {
   const { quizzes, courses, statuses } = props
   const cells = courses.flatMap((c) => quizzes.map((q) => ({ course: c, quiz: q, status: statuses[runKey(q.key, c.id)] ?? ({ state: 'waiting' } as CourseRunStatus) })))
@@ -41,6 +44,9 @@ export function RunView(props: {
   const active = cells.find((x) => x.status.state === 'working')
   const nQ = quizzes.length
   const nC = courses.length
+  const created = count('done')
+  const failed = count('failed')
+  const skipped = count('skipped')
 
   return (
     <div className="space-y-3.5">
@@ -51,7 +57,11 @@ export function RunView(props: {
           </IconTile>
           <div className="flex-1 min-w-0">
             <h2 ref={props.headingRef} tabIndex={-1} className="font-black text-[14.5px] m-0 focus:outline-none">
-              {props.done ? 'Finished' : 'Uploading'} {nQ} quiz{nQ === 1 ? '' : 'zes'} in {nC} course{nC === 1 ? '' : 's'}
+              {!props.done
+                ? `Uploading ${nQ} quiz${nQ === 1 ? '' : 'zes'} to ${nC} course${nC === 1 ? '' : 's'}`
+                : created === 0
+                  ? 'No quizzes were created'
+                  : `Created ${created} of ${cells.length} quiz${cells.length === 1 ? '' : 'zes'}${failed ? ` · ${failed} failed` : ''}${skipped ? ` · ${skipped} not started` : ''}`}
             </h2>
             <p className="text-xs text-gray-700 m-0">Every quiz is created unpublished.</p>
           </div>
@@ -119,12 +129,34 @@ export function RunView(props: {
               </p>
             </div>
           )}
-          <button
-            onClick={props.onBack}
-            className="w-full rounded-xl py-3 font-black text-sm border-2 border-brand text-brand hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-          >
-            Back to the quizzes
-          </button>
+          {created > 0 && (
+            <p className="m-0 p-3 bg-blue-50 border border-blue-200 rounded-xl text-[12.5px] text-blue-950">
+              <b>Next:</b> open each quiz in Canvas with its <b>Open in Canvas</b> link, check the questions, answers and points, set the due
+              date and attempts, then publish it. Every quiz was created unpublished, so students cannot see it yet.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {failed + skipped > 0 && (
+              <button
+                onClick={props.onRetryFailed}
+                className="flex-1 min-w-[12rem] rounded-xl py-3 font-black text-sm bg-brand hover:bg-brand-dark text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+              >
+                Retry the failed courses only
+              </button>
+            )}
+            <button
+              onClick={props.onNewDoc}
+              className={`flex-1 min-w-[12rem] rounded-xl py-3 font-black text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${failed + skipped > 0 ? 'border-2 border-brand text-brand hover:bg-blue-50' : 'bg-brand hover:bg-brand-dark text-white'}`}
+            >
+              Start with another Doc
+            </button>
+            <button
+              onClick={props.onBack}
+              className="flex-1 min-w-[12rem] rounded-xl py-3 font-black text-sm border-2 border-brand text-brand hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              Back to the quizzes
+            </button>
+          </div>
         </>
       )}
     </div>

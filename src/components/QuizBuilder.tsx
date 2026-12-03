@@ -149,6 +149,8 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
   const [launching, setLaunching] = useState(false)
   /** Set while reading the tab the app has just written: quizzes it made readable are ticked. */
   const tickNowReadable = useRef(false)
+  /** Set by Retry the failed courses only: upload once the selection above has been applied. */
+  const [retryPending, setRetryPending] = useState(false)
   /** "title|engine|courseId" for every quiz created (even partly) this session: Upload to Canvas warns before making it twice. */
   const [created, setCreated] = useState<string[]>([])
   const [dupConfirm, setDupConfirm] = useState<string | null>(null)
@@ -471,6 +473,16 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
     }
   }
 
+  // Retry the failed courses only: the course and quiz selection changed above, so upload once
+  // React has applied it. If something now blocks the upload, the line under the button says what.
+  useEffect(() => {
+    if (!retryPending || run) return
+    setRetryPending(false)
+    void launch()
+    setTimeout(() => document.getElementById(`${id}-launch`)?.focus(), 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retryPending, run])
+
   if (run) {
     return (
       <RunView
@@ -488,6 +500,21 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
         onBack={() => {
           setRun(null)
           setTimeout(() => document.getElementById(`${id}-launch`)?.focus(), 0)
+        }}
+        onNewDoc={() => {
+          setRun(null)
+          chooseAnother()
+        }}
+        onRetryFailed={() => {
+          // Only the quizzes and courses that did not finish, then upload straight away. A quiz that
+          // was created in one of those courses is caught by the check for quizzes already in Canvas.
+          const bad = (q: RunQuiz, c: CourseChoice) => ['failed', 'skipped'].includes(run.statuses[runKey(q.key, c.id)]?.state ?? 'waiting')
+          const retryCourses = run.courses.filter((c) => run.quizzes.some((q) => bad(q, c)))
+          const retryQuizzes = new Set(run.quizzes.filter((q) => run.courses.some((c) => bad(q, c))).map((q) => q.key))
+          setCourses(retryCourses)
+          setPlans((ps) => ps.map((p, i) => ({ ...p, include: p.include && retryQuizzes.has(String(quizzes[i]?.index)) })))
+          setRun(null)
+          setRetryPending(true)
         }}
       />
     )
