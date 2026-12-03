@@ -12,16 +12,17 @@ been tested against a real Canvas course.
 
 ## What it does
 
-1. **Quiz questions.** Choose a Google Doc in the Drive picker built into step 1, or paste its
+1. **Choose the Google Doc.** Choose a Google Doc in the Drive picker built into step 1, or paste its
    link. A Doc can hold several quizzes: each heading above a set of questions starts a quiz and
    gives it its title (the app uses the heading level directly above the questions, and you can
    choose another). If the Doc has tabs, choose the tab.
-2. **Which kind of quiz?** The Classic Quizzes and New Quizzes cards say how many of the Doc's
+2. **Choose quizzes and quiz type.** The Classic Quizzes and New Quizzes cards say how many of the Doc's
    quizzes, and questions, fit each. A table sets Classic or New for each quiz, lets you rename or
    leave out a quiz, and shows its questions.
 3. **Check and fix the questions.** How many problems there are, how many the automatic fixes
-   (no AI) can clear, and how many need a person. Gemini is offered only as the last resort.
-4. **Canvas courses.** Tick one or more courses: every quiz in the Doc goes to the same courses.
+   (no AI) can clear, and how many need a person. Each quiz from a reformatted tab is signed off
+   here. Gemini is offered only as the last resort.
+4. **Choose Canvas courses.** Tick one or more courses: every quiz in the Doc goes to the same courses.
    The list shows courses where you are a teacher, TA or designer, including custom roles built on
    those, such as Course Administrator.
 5. **Upload to Canvas.** Each quiz is created, unpublished, as its chosen type in every course, one at a
