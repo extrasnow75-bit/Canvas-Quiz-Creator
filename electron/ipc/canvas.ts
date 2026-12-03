@@ -146,6 +146,42 @@ export async function listCourses(
   }
 }
 
+// ─── Courses linked to a Blueprint course ──────────────────────────────────────
+
+/**
+ * The ids of the courses a Blueprint (Sandbox/Master) course syncs to. Null when Canvas will not say,
+ * which it does for people without permission to manage that Blueprint: the window then falls back
+ * to its general warning.
+ */
+export async function linkedCourses(blueprintId: string): Promise<string[] | null> {
+  const origin = savedOrigin()
+  const token = getCanvasToken()
+  if (!origin || !token) return null
+  let id: string
+  try {
+    id = assertCourseId(blueprintId)
+  } catch {
+    return null
+  }
+  const ids: string[] = []
+  let url: string | null = `${origin}/api/v1/courses/${id}/blueprint_templates/default/associated_courses?per_page=100`
+  try {
+    for (let page = 0; url && page < 20; page++) {
+      const response = await fetchWithRetry(url, { headers: authHeaders(token) }, { idempotent: true })
+      if (!response.ok) return page === 0 ? null : ids
+      const body = await readJson<unknown>(response)
+      for (const c of Array.isArray(body) ? body : []) {
+        const cid = (c as { id?: unknown })?.id
+        if (typeof cid === 'number' || typeof cid === 'string') ids.push(String(cid))
+      }
+      url = nextPageUrl(response.headers.get('link'), origin)
+    }
+    return ids
+  } catch {
+    return null
+  }
+}
+
 // ─── Quizzes already in a course ───────────────────────────────────────────────
 
 /** Every quiz title on one Canvas list, following its pages. Null when Canvas would not give the list. */

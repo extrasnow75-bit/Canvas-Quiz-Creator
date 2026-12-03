@@ -6,7 +6,7 @@ import { readSettings, updateSettings } from './ipc/settings'
 import { setCanvasToken, canvasTokenStatus, setGeminiApiKey, geminiKeyStatus, getGeminiApiKey, type CredentialStatus } from './ipc/credentials'
 import { askForLines, validateGeminiKey } from './ipc/gemini'
 import { checkFallback, checkRevision, fallbackPrompt, markHeadings, revisionPrompt } from './ipc/aiReformat'
-import { createQuizInCourses, findExistingQuizzes, listCourses, savedOrigin, verifyToken } from './ipc/canvas'
+import { createQuizInCourses, findExistingQuizzes, linkedCourses, listCourses, savedOrigin, verifyToken } from './ipc/canvas'
 import { normalizeSite } from './ipc/courseList'
 import { signIn, cancelSignIn, getStatus, clearTokens, verifySignIn } from './ipc/googleAuth'
 import { withJob, cancelJob } from './ipc/jobs'
@@ -237,6 +237,8 @@ ipcMain.handle('canvas:listCourses', async (e, args: { site: string }) => {
 })
 
 ipcMain.handle('canvas:verifyToken', () => verifyToken())
+
+ipcMain.handle('canvas:linkedCourses', (_e, blueprintId: string) => (typeof blueprintId === 'string' ? linkedCourses(blueprintId) : null))
 
 ipcMain.handle('canvas:findExisting', async (_e, args: { courseIds: string[]; titles: string[] }) => {
   if (!Array.isArray(args?.courseIds) || !Array.isArray(args?.titles)) return { ok: false as const, message: 'The app could not check Canvas for these quizzes. Choose Upload to Canvas again.' }

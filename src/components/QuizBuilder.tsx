@@ -948,7 +948,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                       <b className="block">{c.name}</b>
                       <span className="text-xs text-gray-700">
                         {c.code}
-                        {c.blueprint && ' · Sandbox course'}
+                        {c.blueprint && ' · Sandbox/Master (Blueprint) course'}
                       </span>
                     </li>
                   ))}

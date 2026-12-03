@@ -38,6 +38,8 @@ export function MultiCoursePicker({ selected, onChange, site, onSiteChange, onTo
   const [showEnded, setShowEnded] = useState(false)
   const [editingSite, setEditingSite] = useState(false)
   const [siteInput, setSiteInput] = useState('')
+  /** For each ticked Blueprint course, the courses it syncs to; null when Canvas would not say. */
+  const [linked, setLinked] = useState<Record<string, string[] | null>>({})
   const latest = useRef(0)
   const changeSiteRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -97,10 +99,33 @@ export function MultiCoursePicker({ selected, onChange, site, onSiteChange, onTo
     onChange(on ? [...rest, ...list] : rest)
   }
 
+  useEffect(() => {
+    for (const b of selected.filter((c) => c.blueprint)) {
+      if (b.id in linked) continue
+      void window.api.canvas
+        .linkedCourses(b.id)
+        .catch(() => null)
+        .then((ids) => setLinked((m) => ({ ...m, [b.id]: ids })))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected])
+
   const visible = courses ? courses.filter((c) => showEnded || !c.ended || isPicked(c)) : []
   const groups = visibleGroups(visible, query)
   const shown = countCourses(groups)
   const hasBlueprint = selected.some((c) => c.blueprint)
+  const blueprints = selected.filter((c) => c.blueprint)
+  // A ticked Blueprint course and a ticked course it syncs to: that course would get two copies.
+  const overlaps = blueprints.flatMap((b) => {
+    const ids = linked[b.id]
+    const also = ids ? selected.filter((s) => s.id !== b.id && ids.includes(s.id)) : []
+    return also.length ? [{ blueprint: b, also }] : []
+  })
+  const unknown = blueprints.some((b) => !(b.id in linked) || linked[b.id] === null)
+  const names = (cs: CourseChoice[]) => {
+    const n = cs.map((c) => c.name)
+    return n.length <= 2 ? n.join(' and ') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`
+  }
   const n = selected.length
 
   return (
@@ -255,7 +280,7 @@ export function MultiCoursePicker({ selected, onChange, site, onSiteChange, onTo
                     {g.term}
                   </span>
                   <span className="text-[12px] text-[#0a2a6b]">
-                    {g.term === NO_TERM_GROUP ? 'master and template courses' : g.ended ? 'ended' : ''}
+                    {g.term === NO_TERM_GROUP ? 'sandbox, master and template courses' : g.ended ? 'ended' : ''}
                   </span>
                   <button
                     onClick={() => setPicked(g.courses, !allOn)}
@@ -276,7 +301,7 @@ export function MultiCoursePicker({ selected, onChange, site, onSiteChange, onTo
                         <b className="block text-[13.5px] text-gray-900">{c.name}</b>
                         {c.code && <small className="text-xs text-gray-700">{c.code}</small>}
                       </span>
-                      {c.blueprint && <span className="text-[10.5px] font-black rounded-full px-2 py-0.5 bg-purple-100 text-purple-900" title="Sandbox course, also known as a Master course or a Blueprint course">SANDBOX COURSE</span>}
+                      {c.blueprint && <span className="text-[10.5px] font-black rounded-full px-2 py-0.5 bg-purple-100 text-purple-900" title="A Blueprint course in Canvas: its linked courses get its quizzes when it syncs">SANDBOX/MASTER (BLUEPRINT) COURSE</span>}
                       {c.ended && <span className="text-[10.5px] font-black rounded-full px-2 py-0.5 bg-gray-100 text-gray-700">ENDED</span>}
                       <span className={`text-[10.5px] font-black rounded-full px-2 py-0.5 flex-shrink-0 ${ROLE_STYLE[c.role]}`}>
                         {c.roleLabel || ROLE_LABEL[c.role]}
@@ -289,12 +314,28 @@ export function MultiCoursePicker({ selected, onChange, site, onSiteChange, onTo
           })}
       </div>
 
-      {hasBlueprint && (
+      {overlaps.length > 0 && (
+        <div role="alert" className="mt-2.5 flex items-start gap-2.5 p-3 bg-red-50 border-2 border-red-300 rounded-xl">
+          <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0 text-red-700" aria-hidden="true" />
+          <div className="text-[12.5px] text-red-900 space-y-1">
+            {overlaps.map(({ blueprint, also }) => (
+              <p key={blueprint.id} className="m-0">
+                <b className="text-gray-900">{blueprint.name}</b> is a Sandbox/Master (Blueprint) course. It syncs this quiz to {names(also)}, which{' '}
+                {also.length === 1 ? 'is' : 'are'} also ticked. Untick {also.length === 1 ? 'it' : 'them'} here, or {also.length === 1 ? 'it gets' : 'they get'} two copies.
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
+      {hasBlueprint && overlaps.length === 0 && (
         <div className="mt-2.5 flex items-start gap-2.5 p-3 bg-amber-50 border-2 border-amber-300 rounded-xl">
           <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0 text-amber-700" aria-hidden="true" />
           <p className="text-[12.5px] text-amber-900 m-0">
-            <b className="text-gray-900">A Sandbox course is ticked</b> (also known as a Master course or a Blueprint course). The
-            courses linked to it get the quiz at its next sync. Tick those courses here as well and they would end up with two copies.
+            <b className="text-gray-900">A Sandbox/Master (Blueprint) course is ticked.</b> The courses linked to it get the quiz at its
+            next sync.{' '}
+            {unknown
+              ? 'Canvas did not say which courses those are, so check that none of them are ticked here as well, or they would end up with two copies.'
+              : 'None of them are ticked here, so nothing will be copied twice.'}
           </p>
         </div>
       )}
