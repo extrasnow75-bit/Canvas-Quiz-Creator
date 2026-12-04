@@ -67,8 +67,8 @@ const QUIZ_TEMPLATE_URL = 'https://docs.google.com/document/d/140akYR1xZSXZq-2mk
 
 /**
  * The revised Template Quiz (December 2026): the question layouts this version of the app reads,
- * including several blanks, feedback, ordering, passages, hot spots and surveys. A draft for now;
- * when it replaces the Template Quiz, point QUIZ_TEMPLATE_URL at it and remove this card.
+ * including several blanks, feedback, ordering, passages, hot spots and surveys. A draft for now, with a
+ * shortcut in the reference folder; when it replaces the Template Quiz, point QUIZ_TEMPLATE_URL at it.
  */
 const REVISED_TEMPLATE_URL = 'https://docs.google.com/document/d/1paArYgINZQW2fwsV5gFGH8bF7xUMbu4BvhbNIfzN77U/edit'
 
@@ -300,14 +300,9 @@ export function HelpCenter({ isOpen, onClose, appVersion }: Props) {
             <div className="space-y-2.5">
               <LinkCard href={KB_ARTICLE_URL} title="Canvas Quiz Creator — KB Article" detail={KB_ARTICLE_NOTE} />
               <LinkCard
-                href={REVISED_TEMPLATE_URL}
-                title="Template Quiz (revised draft)"
-                detail="The question layouts for this version of the app: several blanks, feedback, ordering, passages, hot spots and surveys, for Classic and New Quizzes."
-              />
-              <LinkCard
                 href={REFERENCE_FOLDER_URL}
                 title="Quiz reference documents (Google Drive folder)"
-                detail="The Classic and New Quizzes templates, the Quiz Questions Extraction Template, converting numbered lists, the Classic and New Quizzes comparison, and how the app fixes poor formatting."
+                detail="The Classic and New Quizzes templates, the Template Quiz (revised draft), the Quiz Questions Extraction Template, converting numbered lists, the Classic and New Quizzes comparison, and how the app fixes poor formatting."
               />
             </div>
           </section>
