@@ -33,14 +33,18 @@ const TYPES: Array<[string, string]> = [
   ['(no Type line)', 'Multiple choice, or true/false when the choices are True and False'],
   ['MA', 'Multiple answer'],
   ['E', 'Essay / short answer'],
-  ['F', 'Fill in the blank: each answer line is an accepted answer (Classic)'],
-  ['MT', 'Matching: a) Answer = Match. "= Match" alone adds a wrong match'],
+  ['F', 'Fill in the blank: answer variations, no *. Several blanks: [blank1] in the question, then a [blank1] line with its answers. A * on one choice makes that blank a dropdown'],
+  ['MT', 'Matching: a) Answer = Match, then optionally Additional Distractors and the extra wrong matches'],
   ['File', 'File upload. Optional: Limit File number:, Restrict File Types:, Show on-screen calculator'],
-  ['MD', 'Multiple dropdowns: [Variable] in the question, then a [Variable] line and its options, correct first (Classic)'],
-  ['Categorize', 'Categorization: "Name: description" lines with answers under each, then Additional Distractors (New)'],
-  ['Numeric', 'Numeric: fill in one Requirement block from the template'],
-  ['Ordering', 'Ordering: items listed in the correct order (New)'],
+  ['MD', 'Multiple dropdowns: [Variable] in the question, then a [Variable] line and its options, * before the correct one (Classic)'],
+  ['Categorize', 'Categorization: "Category 1: Description" lines with answers under each, then Additional Distractors (New)'],
+  ['Numeric', 'Numeric: fill in one or more Requirement blocks from the template'],
+  ['[ordering]', 'Ordering: [ordering] #) Question, the items as 1. 2. 3. in the correct order, then [ordering] (New)'],
+  ['[stimulus]', 'Passage: [stimulus] Title, the passage, then [stimulus]. Uploaded as a text item (Classic); add it by hand in New Quizzes'],
+  ['[hot spot]', 'Hot spot: listed for you to build in Canvas, where the area is drawn on the image (New)'],
   ['Text only', 'Text to display: … (Classic)'],
+  ['Feedback', 'Optional, under the question: Feedback for answer a:, General feedback:, Correct answer feedback:, Incorrect answer feedback:'],
+  ['Quiz type: Survey', 'Under the quiz title: a survey, with no correct answers. Also Quiz type: Graded survey. Classic Quizzes only'],
 ]
 
 /**
@@ -60,6 +64,13 @@ const KB_ARTICLE_NOTE = 'How to set up and use the app. This is a Google Doc for
 
 /** The eCampus quiz template ("Template Quiz"), shared within Boise State. docs.google.com is on the link allowlist. */
 const QUIZ_TEMPLATE_URL = 'https://docs.google.com/document/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/edit?tab=t.0#heading=h.qet84pprm5t9'
+
+/**
+ * The revised Template Quiz (December 2026): the question layouts this version of the app reads,
+ * including several blanks, feedback, ordering, passages, hot spots and surveys. A draft for now;
+ * when it replaces the Template Quiz, point QUIZ_TEMPLATE_URL at it and remove this card.
+ */
+const REVISED_TEMPLATE_URL = 'https://docs.google.com/document/d/1paArYgINZQW2fwsV5gFGH8bF7xUMbu4BvhbNIfzN77U/edit'
 
 /** Where people report bugs and ask for improvements. docs.google.com is on the link allowlist. */
 const SUGGESTIONS_DOC_URL = 'https://docs.google.com/document/d/1qblbT2hRB1900n6Kzc9WkYCT8o_W583pu_UPZtWOpZ4/edit?tab=t.0'
@@ -289,6 +300,11 @@ export function HelpCenter({ isOpen, onClose, appVersion }: Props) {
             <div className="space-y-2.5">
               <LinkCard href={KB_ARTICLE_URL} title="Canvas Quiz Creator — KB Article" detail={KB_ARTICLE_NOTE} />
               <LinkCard
+                href={REVISED_TEMPLATE_URL}
+                title="Template Quiz (revised draft)"
+                detail="The question layouts for this version of the app: several blanks, feedback, ordering, passages, hot spots and surveys, for Classic and New Quizzes."
+              />
+              <LinkCard
                 href={REFERENCE_FOLDER_URL}
                 title="Quiz reference documents (Google Drive folder)"
                 detail="The Classic and New Quizzes templates, the Quiz Questions Extraction Template, converting numbered lists, the Classic and New Quizzes comparison, and how the app fixes poor formatting."
@@ -312,6 +328,14 @@ export function HelpCenter({ isOpen, onClose, appVersion }: Props) {
                 <pre className="m-0 bg-white border border-gray-200 rounded-xl p-3 text-[12px] font-mono text-gray-900 whitespace-pre-wrap select-text">
                   {FORMAT_EXAMPLE}
                 </pre>
+                <p className="m-0 text-xs text-gray-600">
+                  The{' '}
+                  <a href={REVISED_TEMPLATE_URL} target="_blank" rel="noreferrer" className={LINK}>
+                    revised Template Quiz<span className="sr-only"> (opens in your browser)</span>
+                  </a>{' '}
+                  has the newer layouts, which this version of the app reads. A quiz questions document from Canvas Extractor Tools
+                  uses them too, and can be read as it is.
+                </p>
                 <p className="m-0 text-xs text-gray-600">
                   Automatic numbering in Google Docs is fine: the app reads the numbers Docs shows. A Doc the app has already fixed opens on
                   its newest fixed tab.
