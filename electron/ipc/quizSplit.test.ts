@@ -129,3 +129,30 @@ describe('the eCampus templates', () => {
     expect(all.map((l) => l.text)).toEqual(lines.map((l) => l.text))
   })
 })
+
+describe('a quiz questions document from Canvas Extractor Tools', () => {
+  const doc = [
+    h(1, 'BIOL 101 Quiz Questions'),
+    t('https://boisestatecanvas.instructure.com/courses/123'),
+    t('Extracted December 4, 2026 at 9:00 AM MST'),
+    h(2, 'Quiz A'),
+    h(3, 'Module 1: Cells'),
+    t('Points: 1'), t('1) Q'), t('*a) x'), t('b) y'),
+    t('Points: 1'), t('2) Q'), t('*a) x'), t('b) y'),
+    h(2, 'Quiz B'),
+    t('Points: 1'), t('1) Q'), t('*a) x'), t('b) y'),
+  ]
+
+  it('keeps each quiz title, with its module heading as a label inside the quiz', () => {
+    const r = splitDocument(doc)
+    expect(r.level).toBe(2)
+    const quizzes = quizSections(r)
+    expect(quizzes.map((q) => q.title)).toEqual(['Quiz A', 'Quiz B'])
+    expect(quizzes[0].lines.some((l) => l.text === 'Module 1: Cells')).toBe(true)
+  })
+
+  it('leaves other Docs with a module heading over the quiz alone', () => {
+    const r = splitDocument([h(1, 'Module 1'), h(2, 'Reading Quiz'), t('Points: 1'), t('1) Q'), t('*a) x'), t('b) y')])
+    expect(quizSections(r).map((q) => q.title)).toEqual(['Reading Quiz'])
+  })
+})

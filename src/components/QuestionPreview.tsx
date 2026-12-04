@@ -31,6 +31,7 @@ export function QuestionPreview({ q, index, issues }: { q: Question; index: numb
       <p className="text-[13.5px] text-gray-900 whitespace-pre-line m-0">{q.text || <i className="text-gray-600">No question text</i>}</p>
 
       <QuestionBody q={q} />
+      <Feedback q={q} />
 
       {issues.length > 0 && (
         <ul className="mt-2.5 space-y-1.5 p-0">
@@ -74,6 +75,27 @@ function Choice({ text, correct }: { text: string; correct: boolean }) {
   )
 }
 
+/** The question's feedback, as students will see it after answering. */
+function Feedback({ q }: { q: Question }) {
+  const lines: Array<[string, string]> = []
+  q.answers.forEach((a, i) => a.feedback && lines.push([`Answer ${String.fromCharCode(97 + i)}`, a.feedback]))
+  q.blanks.forEach((b) => b.answers.forEach((a) => a.feedback && lines.push([`[${b.name}] ${a.text}`, a.feedback])))
+  if (q.feedback.general) lines.push(['General', q.feedback.general])
+  if (q.feedback.correct) lines.push(['When correct', q.feedback.correct])
+  if (q.feedback.incorrect) lines.push(['When incorrect', q.feedback.incorrect])
+  if (lines.length === 0) return null
+  return (
+    <div className="mt-2 rounded-lg bg-slate-50 border border-gray-200 p-2 text-[12.5px] text-gray-800">
+      <b className="block text-gray-900 mb-0.5">Feedback</b>
+      {lines.map(([label, text], i) => (
+        <p key={i} className="m-0 whitespace-pre-line">
+          <span className="font-bold">{label}:</span> {text}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 function QuestionBody({ q }: { q: Question }) {
   switch (q.type) {
     case 'multiple_choice':
@@ -87,11 +109,33 @@ function QuestionBody({ q }: { q: Question }) {
         </ul>
       )
     case 'fill_in_blank':
+      if (q.blanks.length > 0)
+        return (
+          <ul className="mt-2 space-y-1 p-0 text-[13px]">
+            {q.blanks.map((b, i) => {
+              const dropdown = b.answers.length > 1 && !b.answers.every((a) => a.correct)
+              return (
+                <li key={i} className="list-none text-gray-800">
+                  <b>[{b.name}]</b> {dropdown ? 'dropdown: ' : 'accepted answers: '}
+                  {b.answers.map((a, k) => (
+                    <span key={k}>
+                      {k > 0 && ' · '}
+                      {dropdown && a.correct && <><span aria-hidden="true">✓ </span><span className="sr-only">(correct) </span></>}
+                      {a.text}
+                    </span>
+                  ))}
+                </li>
+              )
+            })}
+          </ul>
+        )
       return (
         <p className="mt-2 text-[13px] text-gray-700 m-0">
           Accepted answers: <b className="text-gray-900">{q.answers.map((a) => a.text).join(' · ') || 'none'}</b>
         </p>
       )
+    case 'hot_spot':
+      return <p className="mt-2 text-[13px] text-gray-700 m-0">Hot spot: built by hand in Canvas, where the correct area is drawn on the image.</p>
     case 'ordering':
       return (
         <ol className="mt-2 pl-5 text-[13px] text-gray-800">
@@ -136,17 +180,20 @@ function QuestionBody({ q }: { q: Question }) {
         </div>
       )
     case 'numeric': {
-      const n = q.numeric
-      const text = !n
-        ? 'No answer'
-        : n.kind === 'exact'
+      const all = q.numeric ? [q.numeric, ...q.numericMore] : []
+      const describe = (n: NonNullable<Question['numeric']>) =>
+        n.kind === 'exact'
           ? `Exactly ${n.value}`
           : n.kind === 'margin'
             ? `${n.value} ± ${n.margin}${n.marginType === 'percent' ? '%' : ''}`
             : n.kind === 'range'
               ? `Between ${n.start} and ${n.end}`
               : `${n.value} to ${n.precision} ${n.precisionType === 'significant' ? 'significant digits' : 'decimal places'}`
-      return <p className="mt-2 text-[13px] text-gray-800 m-0">Answer: <b>{text}</b></p>
+      return (
+        <p className="mt-2 text-[13px] text-gray-800 m-0">
+          {all.length > 1 ? 'Accepted answers' : 'Answer'}: <b>{all.length ? all.map(describe).join(' · or · ') : 'No answer'}</b>
+        </p>
+      )
     }
     case 'file_upload': {
       const f = q.fileUpload

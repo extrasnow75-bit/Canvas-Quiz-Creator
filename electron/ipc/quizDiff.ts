@@ -28,6 +28,16 @@ function choicesOf(q: Question): string[] {
 function scoringOf(q: Question): Record<string, string> {
   const out: Record<string, string> = {}
   if (q.numeric) out['numeric answer'] = JSON.stringify(q.numeric)
+  if (q.numericMore?.length) out['other numeric answers'] = JSON.stringify(q.numericMore)
+  if (q.blanks?.length) {
+    out['blanks'] = JSON.stringify(q.blanks.map((b) => [norm(b.name), b.answers.map((a) => `${a.correct ? '*' : ''}${norm(a.text)}`)]))
+  }
+  // Feedback is not scored, but students read it: a change to it is listed with the rest.
+  const said = [
+    ...q.answers.map((a, i) => (a.feedback ? `${String.fromCharCode(97 + i)}: ${norm(a.feedback)}` : '')),
+    ...Object.entries(q.feedback ?? {}).map(([k, v]) => (v ? `${k}: ${norm(v)}` : '')),
+  ].filter(Boolean)
+  if (said.length) out['feedback'] = JSON.stringify(said)
   if (q.categories.length) {
     out['categories'] = JSON.stringify(q.categories.map((c) => [norm(c.name), [...c.items.map(norm)].sort()]))
   }

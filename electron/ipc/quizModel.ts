@@ -21,10 +21,31 @@ export type QuestionType =
   | 'numeric'
   | 'ordering'
   | 'text_only'
+  /** A New Quizzes hot spot, from Canvas Extractor Tools: read so it is not lost, but built by hand. */
+  | 'hot_spot'
 
 export interface Answer {
   text: string
   correct: boolean
+  /** "Feedback for answer a:": shown to a student who picks this answer. */
+  feedback?: string
+}
+
+/** Feedback on a whole question, from the template's Feedback lines. */
+export interface QuestionFeedback {
+  general?: string
+  correct?: string
+  incorrect?: string
+}
+
+/**
+ * One blank of a fill in the blank question with several blanks, written [blank1] in the question
+ * and as a [blank1] line with its answers under it. Answers with * are dropdown choices (the starred
+ * one correct); without any *, each answer is an accepted typed answer.
+ */
+export interface Blank {
+  name: string
+  answers: Answer[]
 }
 
 export interface MatchPair {
@@ -73,7 +94,12 @@ export interface Question {
   dropdowns: Dropdown[]
   categories: Category[]
   numeric: NumericAnswer | null
+  /** Numeric: further accepted answers after the first (Canvas accepts several). */
+  numericMore: NumericAnswer[]
   fileUpload: FileUploadOptions | null
+  /** Fill in the blank with several blanks: one entry per [name]. Empty for a single blank. */
+  blanks: Blank[]
+  feedback: QuestionFeedback
   /** The template marks this type "(manual build)": the old generator could not build it. */
   markedManualBuild: boolean
   /** Index of the line the question starts on, so the preview can point at it. */
@@ -89,11 +115,15 @@ export interface Issue {
   line: number
   /** Index into `questions`, when the problem belongs to one question. */
   question: number | null
+  /** Something a person has to do in Canvas after uploading (an image, a question bank), listed in step 3. */
+  canvasTodo?: boolean
 }
 
 export interface ParseResult {
   questions: Question[]
   issues: Issue[]
+  /** A "Quiz type: Survey" line: no answer has to be marked correct, and it is created as a survey. */
+  survey?: 'survey' | 'graded_survey'
 }
 
 /**

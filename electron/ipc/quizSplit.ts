@@ -106,11 +106,41 @@ export function splitDocument(allLines: DocLine[], chosenLevel?: number | null):
   return { ...result, segments }
 }
 
+/** "Extracted December 4, 2026 at 9:00 AM MST": the line Canvas Extractor Tools writes under its title. */
+const EXTRACTED_STAMP = /^extracted\s+[a-z]+\s+\d{1,2},\s+\d{4}\b/i
+
+/**
+ * The heading level of each quiz title in a quiz questions document made by Canvas Extractor Tools,
+ * or null for any other Doc. The extractor writes the course as the top heading ("BIOL 101 Quiz
+ * Questions") with the course address and "Extracted …" under it, each quiz title one level down,
+ * and the quiz's module name one level below that. Without this, a Doc in which some quizzes have a
+ * module heading and some do not was split at the module headings: quizzes took their module's name
+ * as a title, and a quiz with no module heading vanished into the text between quizzes.
+ */
+export function extractorQuizLevel(lines: DocLine[]): number | null {
+  const top = lines.find((l) => isHeading(l))
+  if (!top || !/\bquiz questions\s*$/i.test(top.text.trim())) return null
+  const after = lines.slice(lines.indexOf(top) + 1, lines.indexOf(top) + 6)
+  if (!after.some((l) => EXTRACTED_STAMP.test(l.text.trim()))) return null
+  return (top.headingLevel ?? 1) + 1
+}
+
 function splitContent(lines: DocLine[], chosenLevel?: number | null): SplitResult {
   const tally = levelsAbove(lines)
+  const extractorLevel = extractorQuizLevel(lines)
+  // In an extractor document a module heading is a label inside its quiz, not a quiz of its own.
+  if (extractorLevel !== null) {
+    for (const [lvl, n] of [...tally]) if (lvl > extractorLevel) {
+      tally.delete(lvl)
+      tally.set(extractorLevel, (tally.get(extractorLevel) ?? 0) + n)
+    }
+  }
   const levels = [...tally.keys()].sort((a, b) => a - b)
   // Most questions sit under it; on a tie, the deeper level (closer to the questions).
-  const guess = [...tally.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? null
+  const guess =
+    extractorLevel !== null && tally.has(extractorLevel)
+      ? extractorLevel
+      : ([...tally.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? null)
   const level = chosenLevel && levels.includes(chosenLevel) ? chosenLevel : guess
 
   if (level === null) {

@@ -57,7 +57,7 @@ const TAB_BADGE = {
 } as const
 
 const errorsIn = (issues: Issue[]) => issues.filter((i) => i.severity === 'error').length
-const engineErrors = (q: DocQuiz, e: QuizEngine) => errorsIn(engineIssues(q.result.questions, e))
+const engineErrors = (q: DocQuiz, e: QuizEngine) => errorsIn(engineIssues(q.result.questions, e, q.result.survey))
 const fits = (q: DocQuiz, e: QuizEngine) => q.result.questions.length > 0 && engineErrors(q, e) === 0
 const buildable = (q: DocQuiz, e: QuizEngine) => q.result.questions.filter((x) => canBuild(x, e))
 const pointsOf = (qs: Question[]) => qs.reduce((n, q) => n + (q.type === 'text_only' ? 0 : (q.points ?? 1)), 0)
@@ -370,9 +370,9 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
   const engineSummary = (e: QuizEngine) => {
     const quizFit = quizzes.filter((q) => fits(q, e)).length
     const total = quizzes.reduce((n, q) => n + q.result.questions.length, 0)
-    const qFit = quizzes.reduce((n, q) => n + q.result.questions.length - engineIssues(q.result.questions, e).filter((x) => x.severity === 'error').length, 0)
+    const qFit = quizzes.reduce((n, q) => n + q.result.questions.length - engineIssues(q.result.questions, e, q.result.survey).filter((x) => x.severity === 'error').length, 0)
     const misfit = quizzes.find((q) => !fits(q, e) && q.result.questions.length > 0)
-    const reason = misfit ? engineIssues(misfit.result.questions, e).find((x) => x.severity === 'error')?.message : null
+    const reason = misfit ? engineIssues(misfit.result.questions, e, misfit.result.survey).find((x) => x.severity === 'error')?.message : null
     return { quizFit, qFit, total, misfit, reason }
   }
 
@@ -722,6 +722,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                             className="w-full font-bold border border-gray-500 hover:border-gray-600 focus:border-brand rounded-md px-1.5 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" />
                           <span className="block px-1.5 text-xs text-gray-600">
                             {!p.include && <b className="text-gray-800">Not included · </b>}
+                            {q.result.survey && <b className="text-gray-800">{q.result.survey === 'graded_survey' ? 'Graded survey' : 'Survey'} · </b>}
                             {q.fixPreview.questionsAfterFix > n
                               ? `${plural(q.fixPreview.questionsAfterFix, 'question')} (${q.fixPreview.questionsAfterFix - n} not readable until fixed)`
                               : plural(n, 'question')}{' '}
@@ -749,7 +750,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                             {(['classic', 'new'] as const).map((e) => {
                               const ok = fits(q, e)
                               const on = p.engine === e
-                              const why = ok ? null : engineIssues(q.result.questions, e).find((x) => x.severity === 'error')?.message ?? 'No questions to build.'
+                              const why = ok ? null : engineIssues(q.result.questions, e, q.result.survey).find((x) => x.severity === 'error')?.message ?? 'No questions to build.'
                               return (
                                 <label key={e} title={why ?? ENGINE_NAME[e]}
                                   className={`flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-bold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-brand ${on ? 'bg-green-700 text-white' : ok ? 'bg-white text-gray-900 hover:bg-green-50' : 'bg-gray-100 text-gray-700'} ${ok ? 'cursor-pointer' : 'line-through cursor-not-allowed'}`}>
@@ -774,7 +775,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
               <ol id={`${id}-qs`} className="mt-3 space-y-2 p-0 m-0 max-h-[480px] overflow-y-auto pr-1" tabIndex={0} aria-label={`Questions in ${plans[showQuiz]?.title}`}>
                 {quizzes[showQuiz].result.questions.map((qq, qi) => (
                   <QuestionPreview key={qi} q={qq} index={qi}
-                    issues={[...quizzes[showQuiz].result.issues, ...engineIssues(quizzes[showQuiz].result.questions, plans[showQuiz]?.engine ?? 'new')].filter((x) => x.question === qi)} />
+                    issues={[...quizzes[showQuiz].result.issues, ...engineIssues(quizzes[showQuiz].result.questions, plans[showQuiz]?.engine ?? 'new', quizzes[showQuiz].result.survey)].filter((x) => x.question === qi)} />
                 ))}
               </ol>
             )}
@@ -811,6 +812,33 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                 ))}
               </div>
             )}
+
+            {/* Things a person does in Canvas after uploading: images, item banks, hot spots… */}
+            {(() => {
+              const todos = chosen.flatMap((q) => {
+                const engine = plans[quizzes.indexOf(q)]?.engine ?? 'new'
+                const list = [...q.result.issues, ...engineIssues(q.result.questions, engine, q.result.survey)].filter((x) => x.canvasTodo)
+                return list.map((x) => {
+                  const question = x.question !== null ? q.result.questions[x.question] : null
+                  const where = question ? `Question ${question.number ?? x.question! + 1}: ` : ''
+                  return { quiz: plans[quizzes.indexOf(q)]?.title ?? '', text: where + x.message }
+                })
+              })
+              if (todos.length === 0) return null
+              return (
+                <div className="mt-3 rounded-xl bg-blue-50 border border-blue-200 px-3 py-2.5 text-[12.5px] text-blue-950">
+                  <b className="block text-gray-900 mb-1">To do in Canvas after uploading</b>
+                  <ul className="m-0 pl-5 space-y-0.5">
+                    {todos.map((t, k) => (
+                      <li key={k}>
+                        {chosen.length > 1 && <b>{t.quiz}: </b>}
+                        {t.text}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            })()}
 
             {totals.missingPoints > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl bg-amber-50 border border-amber-300 px-3 py-2.5 text-[13px] text-amber-900">
