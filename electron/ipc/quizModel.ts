@@ -21,6 +21,8 @@ export type QuestionType =
   | 'numeric'
   | 'ordering'
   | 'text_only'
+  /** A New Quizzes hot spot, from Canvas Extractor Tools: read so it is not lost, but built by hand. */
+  | 'hot_spot'
 
 export interface Answer {
   text: string
@@ -73,6 +75,8 @@ export interface Question {
   dropdowns: Dropdown[]
   categories: Category[]
   numeric: NumericAnswer | null
+  /** Numeric: further accepted answers after the first (Canvas accepts several). */
+  numericMore: NumericAnswer[]
   fileUpload: FileUploadOptions | null
   /** The template marks this type "(manual build)": the old generator could not build it. */
   markedManualBuild: boolean
@@ -89,11 +93,15 @@ export interface Issue {
   line: number
   /** Index into `questions`, when the problem belongs to one question. */
   question: number | null
+  /** Something a person has to do in Canvas after uploading (an image, a question bank), listed in step 3. */
+  canvasTodo?: boolean
 }
 
 export interface ParseResult {
   questions: Question[]
   issues: Issue[]
+  /** A "Quiz type: Survey" line: no answer has to be marked correct, and it is created as a survey. */
+  survey?: 'survey' | 'graded_survey'
 }
 
 /**

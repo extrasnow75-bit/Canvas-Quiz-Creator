@@ -122,6 +122,7 @@ export const TYPE_LABELS: Record<QuestionType, string> = {
   numeric: 'Numeric',
   ordering: 'Ordering',
   text_only: 'Text only',
+  hot_spot: 'Hot spot',
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
@@ -159,6 +160,7 @@ function blankQuestion(line: number): Question {
     dropdowns: [],
     categories: [],
     numeric: null,
+    numericMore: [],
     fileUpload: null,
     markedManualBuild: false,
     line,
