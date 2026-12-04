@@ -88,7 +88,7 @@ Choose *Classic Quizzes* or *New Quizzes* for every quiz at once, then change an
 
 ### Step 3: Check and fix the questions
 
-Step 3 counts the questions that are ready, the problems the app can fix automatically, and the problems that need a person. The full list of what is fixed and what is ignored, with before-and-after examples, is in [Canvas Quiz Creator: How Poor Quiz Formatting Is Fixed](https://docs.google.com/document/d/153Y91yMG7FFzfrkw6O8oQRBavEzxgz9reg-13tpzdpg/edit).
+Step 3 counts the questions that are ready, the problems the app can fix automatically, and the problems that need a person. It also lists anything to do in Canvas after uploading, such as adding an image, a hot spot question or questions from an item bank, and it is where each quiz from a reformatted tab is signed off. The full list of what is fixed and what is ignored, with before-and-after examples, is in [Canvas Quiz Creator: How Poor Quiz Formatting Is Fixed](https://docs.google.com/document/d/153Y91yMG7FFzfrkw6O8oQRBavEzxgz9reg-13tpzdpg/edit).
 
 ### Step 4: Select Canvas courses to push quizzes to
 
@@ -136,9 +136,9 @@ Note that questions must be in the eCampus quiz template format: [Template Quiz]
 | File Upload | Yes (Type: File) | Builds it. Classic has no calculator, file limit or file type settings, so those lines are ignored, with a warning |
 | Multiple Drop-down | Yes (Type: MD) | Builds it |
 | Text (no question) | Yes (Type: Text only) | Builds it |
-| Numerical Answer | Reach out to the OCD | Builds it (exact, margin of error, range, precision) |
+| Numerical Answer | Yes (Type: Numeric) | Builds it, with one or more accepted answers (exact, margin of error, range, precision) |
 | Formula | Reach out to the OCD | Not built: add it by hand in Canvas |
-| Fill-in-Multiple-Blanks | Not in the template | Not built: add it by hand in Canvas |
+| Fill-in-Multiple-Blanks | Yes (Type: F, with [blank1], [blank2]) | Builds it as Fill In Multiple Blanks, or Multiple Dropdowns when every blank has a * choice |
 
 | **New Quizzes** |  |  |
 | :---- | :---- | :---- |
@@ -152,10 +152,10 @@ Note that questions must be in the eCampus quiz template format: [Template Quiz]
 | Numeric | Yes (Type: Numeric) | Builds it (exact response, margin of error, within a range, precise response) |
 | File Upload | Yes (Type: File) | Builds it, with the calculator, file limit and file type settings |
 | Text block (Text only) | Yes (Type: Text only) | Reads it, but leaves it out with a warning: add it by hand in Canvas |
-| Ordering | Reach out to the OCD | Builds it (items written in the correct order) |
-| Fill in the Blank | Reach out to the OCD | Reads it, but leaves it out with a warning: add it by hand in Canvas |
-| Hot Spot | Reach out to the OCD | Not built: add it by hand in Canvas |
-| Stimulus/Passage | Reach out to the OCD | Not built: add it by hand in Canvas |
+| Ordering | Yes ([ordering] … [ordering]) | Builds it (items written in the correct order) |
+| Fill in the Blank | Yes (Type: F; [blank1], [blank2] for several blanks) | Builds it, with typed answers or dropdown blanks |
+| Hot Spot | Yes ([hot spot]) | Not built: listed under To do in Canvas, to add by hand |
+| Stimulus/Passage | Yes ([stimulus] … [stimulus]) | Not built: listed under To do in Canvas, to add by hand |
 | Formula | Reach out to the OCD | Not built: add it by hand in Canvas |
 
 Notes:
@@ -165,6 +165,10 @@ Notes:
 * **Fill in the Blank in New Quizzes** has three answer types for each blank: **Open Entry**, **Dropdown** and **Word Bank**. Open Entry answers are matched with **Contains** or **Exact Match**.
 * **"(manual build)"** in the template comes from the earlier quiz tool. This app builds those types except where the tables above say otherwise.
 * **If the template says to reach out to the OCD**, do that before writing the questions, whatever the app can build.
+* **Feedback**: the template's Feedback lines (Feedback for answer a:, General feedback:, Correct answer feedback:, Incorrect answer feedback:) are uploaded with each question, in Classic and New Quizzes.
+* **Surveys**: put Quiz type: Survey (or Quiz type: Graded survey) under the quiz title. No answer needs an asterisk, and the quiz is created as a Classic Quizzes survey.
+* **Documents from Canvas Extractor Tools** follow the template, so the app reads them as they are. The extractor's notes about questions it could not bring across, and any images or equations, are listed in step 3 under To do in Canvas.
+* The [Template Quiz (revised draft)](https://docs.google.com/document/d/1paArYgINZQW2fwsV5gFGH8bF7xUMbu4BvhbNIfzN77U/edit) has every layout above, including several blanks, feedback, ordering, passages, hot spots and surveys.
 
 ## How To Use The App
 
@@ -179,7 +183,7 @@ Open **Initial setup**, sign in with Google, and paste your Canvas token (and, i
 1. If the app indicates that formatting needs to be fixed in the Google Doc, choose *Fix automatically*.
    1. Open the new *Reformatted questions* tab, compare the highlighted lines with the original, read the *Notes from the app* at the end, and fix anything that needs a person in the Doc.
    1. If the app can't fix everything, you can ask Gemini (this needs a Gemini API key). After you choose Fix automatically, look for buttons that start with *Ask Gemini. . .*; Gemini's version goes into a separate Revised by Gemini tab for you to check.
-   1. Choose *Read again*. Tick *Checked* for each quiz once you have compared it.
+   1. Choose *Read again*. Sign off each quiz in step 3 once you have compared it.
 1. Tick the course or courses.
 1. Read Ready to upload, then click *Upload to Canvas*.
 1. Open each quiz in Canvas, check it, set its settings, and publish it.
@@ -231,7 +235,7 @@ Google sign-in needs the OAuth client secret in .env.local (MAIN_VITE_GOOGLE_CLI
 | Reading the template format into questions | electron/ipc/quizFormat.ts |
 | The automatic fixes (no AI) | electron/ipc/reformat.ts, electron/ipc/docReformat.ts |
 | Writing the Reformatted questions tab and its notes | electron/ipc/docsWrite.ts |
-| Gemini's layout and Request changes, and the checks its work must pass | electron/ipc/aiReformat.ts |
+| Gemini's layout and Ask Gemini for this change, and the checks its work must pass | electron/ipc/aiReformat.ts |
 | What is sent to Canvas for each question type | electron/ipc/quizPayloads.ts |
 | The main screen (steps 1–4, Upload to Canvas) | src/components/QuizBuilder.tsx |
 | Help Center | src/components/HelpCenter.tsx |
@@ -254,8 +258,8 @@ Google sign-in needs the OAuth client secret in .env.local (MAIN_VITE_GOOGLE_CLI
 
 ## Known gaps and open items
 
-* Not built yet: Fill in the Blank and text blocks in New Quizzes; Formula and Fill-in-Multiple-Blanks in Classic; Hot Spot, Stimulus and Formula in New Quizzes.
+* Not built yet: text blocks and stimulus passages in New Quizzes, Formula in both quiz types, and hot spot questions (listed in step 3 for a person to add in Canvas). The New Quizzes fill in the blank format follows Canvas's item API and should be checked in the sandbox.
 * Uploading a Word document instead of a Google Doc is planned (docs/BACKLOG.md).
 * The Google consent screen is in Testing, so sign-in is limited to listed users and expires weekly.
-* The KB article link in the Help Center is a placeholder until this article is published (KB_ARTICLE_URL in src/components/HelpCenter.tsx).
+* The Help Center links to this article's Google Doc until it is published in Confluence (KB_ARTICLE_URL in src/components/HelpCenter.tsx).
 
