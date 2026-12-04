@@ -15,12 +15,15 @@
  *
  * Pure: no network, no Electron. `newId` is injected so tests get stable ids.
  */
-import type { NumericAnswer, Question, QuizEngine } from './quizModel'
+import type { Blank, NumericAnswer, Question, QuizEngine } from './quizModel'
+import { isDropdownBlank } from './quizFormat'
 
 export interface QuizSettings {
   title: string
   /** Shown to students above the questions. Plain text. */
   description: string
+  /** "Quiz type: Survey" in the Doc. Classic Quizzes only. */
+  survey?: 'survey' | 'graded_survey'
 }
 
 // ─── Text ──────────────────────────────────────────────────────────────────────
@@ -56,7 +59,7 @@ export function classicQuizBody(s: QuizSettings) {
     quiz: {
       title: s.title,
       description: s.description ? toHtml(s.description) : '',
-      quiz_type: 'assignment',
+      quiz_type: s.survey ?? 'assignment',
       // Always created unpublished: the developer checks it in Canvas before students can see it.
       published: false,
     },
@@ -112,14 +115,31 @@ export function classicQuestionBody(q: Question, index: number) {
     position: index + 1,
   }
 
+  // The template's Feedback lines: shown to students after they answer.
+  if (q.feedback.general) question.neutral_comments_html = toHtml(q.feedback.general)
+  if (q.feedback.correct) question.correct_comments_html = toHtml(q.feedback.correct)
+  if (q.feedback.incorrect) question.incorrect_comments_html = toHtml(q.feedback.incorrect)
+  // Canvas documents an answer's feedback as answer_comments and returns it as comments and
+  // comments_html; the plain and the formatted copy are both sent, as the Canvas editor does.
+  const withFeedback = (a: { feedback?: string }, body: Record<string, unknown>) =>
+    a.feedback ? { ...body, answer_comments: a.feedback, comments_html: toHtml(a.feedback) } : body
+
   switch (q.type) {
     case 'multiple_choice':
     case 'multiple_answers':
     case 'true_false':
-      question.answers = q.answers.map((a) => ({ answer_text: a.text, answer_weight: a.correct ? 100 : 0 }))
+      question.answers = q.answers.map((a) => withFeedback(a, { answer_text: a.text, answer_weight: a.correct ? 100 : 0 }))
       break
     case 'fill_in_blank':
-      question.answers = q.answers.map((a) => ({ answer_text: a.text, answer_weight: 100 }))
+      if (q.blanks.length > 0) {
+        // Several blanks: typed answers make Fill In Multiple Blanks; dropdown choices make Multiple Dropdowns.
+        question.question_type = q.blanks.every(isDropdownBlank) ? 'multiple_dropdowns_question' : 'fill_in_multiple_blanks_question'
+        question.answers = q.blanks.flatMap((b) =>
+          b.answers.map((a) => withFeedback(a, { blank_id: b.name, answer_text: a.text, answer_weight: a.correct ? 100 : 0 })),
+        )
+        break
+      }
+      question.answers = q.answers.map((a) => withFeedback(a, { answer_text: a.text, answer_weight: 100 }))
       break
     case 'matching':
       question.answers = q.matches.map((m) => ({ answer_match_left: m.left, answer_match_right: m.right, answer_weight: 100 }))
@@ -131,7 +151,7 @@ export function classicQuestionBody(q: Question, index: number) {
       )
       break
     case 'numeric':
-      question.answers = q.numeric ? [classicNumeric(q.numeric)] : []
+      question.answers = q.numeric ? [q.numeric, ...q.numericMore].map(classicNumeric) : []
       break
     default:
       break // essay, file upload, text only: no answers
@@ -152,8 +172,9 @@ export function newQuizBody(s: QuizSettings) {
   }
 }
 
-/** Types the app can build in New Quizzes. Fill in the blank and text only are not built yet. */
+/** Types the app can build in New Quizzes. Text only and hot spot are not built. */
 export const NEW_QUIZ_BUILDABLE = new Set<Question['type']>([
+  'fill_in_blank',
   'multiple_choice',
   'true_false',
   'multiple_answers',
@@ -204,6 +225,8 @@ export function newQuizItemBody(q: Question, index: number, newId: () => string)
       entry.properties = noShuffle()
       const correctIds = choices.filter((c) => c.correct).map((c) => c.id)
       entry.scoring_data = { value: q.type === 'multiple_choice' ? correctIds[0] : correctIds }
+      const said = q.answers.flatMap((a, i) => (a.feedback ? [[choices[i].id, toHtml(a.feedback)]] : []))
+      if (said.length) entry.answer_feedback = Object.fromEntries(said)
       entry.scoring_algorithm = q.type === 'multiple_choice' ? 'Equivalence' : 'AllOrNothing'
       break
     }
@@ -279,9 +302,13 @@ export function newQuizItemBody(q: Question, index: number, newId: () => string)
       entry.interaction_type_slug = 'numeric'
       entry.interaction_data = {}
       entry.properties = {}
-      entry.scoring_data = { value: q.numeric ? [newNumeric(q.numeric, newId())] : [] }
+      entry.scoring_data = { value: q.numeric ? [q.numeric, ...q.numericMore].map((n) => newNumeric(n, newId())) : [] }
       entry.scoring_algorithm = 'Numeric'
       break
+    case 'fill_in_blank': {
+      Object.assign(entry, richFillBlank(q, newId))
+      break
+    }
     case 'ordering': {
       const choices = q.answers.map((a) => ({ id: newId(), item_body: toHtml(a.text) }))
       entry.interaction_type_slug = 'ordering'
@@ -295,6 +322,13 @@ export function newQuizItemBody(q: Question, index: number, newId: () => string)
       throw new Error(`The app cannot build this kind of question (${q.type}) in New Quizzes yet. Add it by hand in Canvas.`)
   }
 
+  // The template's Feedback lines, as New Quizzes holds them.
+  const feedback: Record<string, string> = {}
+  if (q.feedback.general) feedback.neutral = toHtml(q.feedback.general)
+  if (q.feedback.correct) feedback.correct = toHtml(q.feedback.correct)
+  if (q.feedback.incorrect) feedback.incorrect = toHtml(q.feedback.incorrect)
+  if (Object.keys(feedback).length) entry.feedback = feedback
+
   return {
     item: {
       position: index + 1,
@@ -302,6 +336,72 @@ export function newQuizItemBody(q: Question, index: number, newId: () => string)
       entry_type: 'Item',
       entry,
     },
+  }
+}
+
+/**
+ * A fill in the blank question as New Quizzes' "rich-fill-blank" item. Each blank sits in the
+ * question as <span id="blank_ID">, is listed in interaction_data.blanks, and is scored by its own
+ * row in scoring_data.value; working_item_body is the teacher's copy with each answer in backticks.
+ * Typed answers are "openEntry" (one accepted answer: TextCloseEnough, ignoring case and one typo;
+ * several: TextInChoices); a blank with a starred choice is a "dropdown", scored by the choice's id.
+ */
+function richFillBlank(q: Question, newId: () => string): Record<string, unknown> {
+  const blanks: Blank[] = q.blanks.length > 0 ? q.blanks : [{ name: '', answers: q.answers }]
+  const ids = blanks.map(() => newId())
+  const firstAnswer = (b: Blank) => (b.answers.find((a) => a.correct) ?? b.answers[0])?.text ?? ''
+
+  // Where each blank goes: [name] for several blanks; the first "______" (or the end) for one.
+  let body = escapeHtml(q.text.replace(/\s*\n\s*/g, ' ').trim())
+  let working = body
+  if (q.blanks.length > 0) {
+    blanks.forEach((b, i) => {
+      const marker = `[${escapeHtml(b.name)}]`
+      body = body.split(marker).join(`<span id="blank_${ids[i]}"></span>`)
+      working = working.split(marker).join(`\`${escapeHtml(firstAnswer(b))}\``)
+    })
+  } else {
+    const gap = /_{3,}/
+    const answer = `\`${escapeHtml(firstAnswer(blanks[0]))}\``
+    if (gap.test(body)) {
+      body = body.replace(gap, `<span id="blank_${ids[0]}"></span>`)
+      working = working.replace(gap, answer)
+    } else {
+      body = `${body} <span id="blank_${ids[0]}"></span>`
+      working = `${working} ${answer}`
+    }
+  }
+
+  const wire: Array<Record<string, unknown>> = []
+  const scoring: Array<Record<string, unknown>> = []
+  const shuffle: Record<string, unknown> = {}
+  blanks.forEach((b, i) => {
+    const id = ids[i]
+    const text = firstAnswer(b)
+    if (isDropdownBlank(b)) {
+      const choices = b.answers.map((a, n) => ({ id: newId(), position: n + 1, item_body: escapeHtml(a.text), correct: a.correct }))
+      wire.push({ id, answer_type: 'dropdown', choices: choices.map(({ correct: _c, ...c }) => c) })
+      scoring.push({ id, scoring_algorithm: 'Equivalence', scoring_data: { value: choices.find((c) => c.correct)!.id, blank_text: text } })
+      shuffle[String(i)] = { children: { choices: { shuffled: true } } }
+    } else {
+      const answers = b.answers.map((a) => a.text)
+      wire.push({ id, answer_type: 'openEntry' })
+      scoring.push(
+        answers.length > 1
+          ? { id, scoring_algorithm: 'TextInChoices', scoring_data: { value: answers, blank_text: text } }
+          : { id, scoring_algorithm: 'TextCloseEnough', scoring_data: { value: text, blank_text: text, ignore_case: true, edit_distance: 1 } },
+      )
+      shuffle[String(i)] = { children: null }
+    }
+  })
+
+  return {
+    interaction_type_slug: 'rich-fill-blank',
+    item_body: `<p>${body}</p>`,
+    interaction_data: { blanks: wire },
+    properties: { shuffle_rules: { blanks: { children: shuffle } } },
+    scoring_data: { value: scoring, working_item_body: `<p>${working}</p>` },
+    scoring_algorithm: 'MultipleMethods',
   }
 }
 

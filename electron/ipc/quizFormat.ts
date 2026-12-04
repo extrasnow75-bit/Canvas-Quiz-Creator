@@ -423,7 +423,7 @@ export function parseQuiz(input: Array<DocLine | string>): ParseResult {
     )
   }
 
-  return { questions, issues }
+  return survey ? { questions, issues, survey } : { questions, issues }
 }
 
 type Report = (severity: Issue['severity'], message: string, line: number, canvasTodo?: boolean) => void
@@ -635,7 +635,7 @@ function shorten(text: string): string {
 
 // ─── Finishing a question: settle its type and check it ────────────────────────
 
-function finalize(draft: Draft, report: Report, _survey?: ParseResult['survey']): Question {
+function finalize(draft: Draft, report: Report, survey?: ParseResult['survey']): Question {
   const { q, declared } = draft
   const at = q.line
 
@@ -663,6 +663,28 @@ function finalize(draft: Draft, report: Report, _survey?: ParseResult['survey'])
     if (q.type !== 'text_only') report(stem ? 'warning' : 'error', stem ? 'The question still says "Question" from the template.' : 'This question has no question text.', at)
   }
 
+  // Canvas's own "No answer text provided." placeholder is an empty slot, not an answer.
+  const slots = q.answers.filter((a) => EMPTY_SLOT_RE.test(a.text.trim()))
+  if (slots.length > 0 && ['multiple_choice', 'multiple_answers', 'true_false'].includes(q.type)) {
+    q.answers = q.answers.filter((a) => !slots.includes(a))
+    report('warning', 'Canvas had an empty answer slot here (“No answer text provided.”). It was left out.', at)
+    if (q.type === 'true_false' && !isTrueFalsePair(q.answers)) q.type = 'multiple_choice'
+  }
+
+  // An image or equation that was in the question in Canvas: the text comes across, the picture does not.
+  const media = new Map<string, string>()
+  for (const t of [q.text, ...q.answers.map((a) => a.text)]) for (const m of t.matchAll(MEDIA_RE)) media.set(m[0], m[1].toLowerCase())
+  for (const [mark, kind] of media) {
+    report(
+      'warning',
+      kind === 'equation'
+        ? `This question had an equation in Canvas (${mark}). The app uploads only the text: add the equation in Canvas with the equation editor after uploading.`
+        : `This question had an image in Canvas (${mark}). The app uploads only the text: add the image to the question in Canvas after uploading.`,
+      at,
+      true,
+    )
+  }
+
   const correct = q.answers.filter((a) => a.correct).length
 
   switch (q.type) {
@@ -671,19 +693,19 @@ function finalize(draft: Draft, report: Report, _survey?: ParseResult['survey'])
         report('error', 'No answer choices were found. Add choices like "*a) …", or add "Type: E" above the question for an essay.', at)
       } else {
         if (q.answers.length < 2) report('error', 'Multiple choice needs at least two choices. Add another, like "b) …".', at)
-        if (correct === 0) report('error', 'No answer is marked correct. Put * directly before the letter of the correct answer, like *b).', at)
+        if (correct === 0 && !survey) report('error', 'No answer is marked correct. Put * directly before the letter of the correct answer, like *b).', at)
         if (correct > 1) report('error', `${correct} answers are marked correct. For more than one correct answer, add "Type: MA" above the question.`, at)
       }
       break
 
     case 'true_false':
       if (!isTrueFalsePair(q.answers)) report('error', 'True/false needs exactly two choices. Make them "a) True" and "b) False", with * before the correct one.', at)
-      else if (correct !== 1) report('error', 'Mark exactly one of True or False as correct with *.', at)
+      else if (correct !== 1 && !(survey && correct === 0)) report('error', 'Mark exactly one of True or False as correct with *.', at)
       break
 
     case 'multiple_answers':
       if (q.answers.length < 2) report('error', 'Multiple answer needs at least two choices. Add another, like "b) …".', at)
-      if (correct === 0) report('error', 'No answer is marked correct. Put * before the letter of each correct answer.', at)
+      if (correct === 0 && !survey) report('error', 'No answer is marked correct. Put * before the letter of each correct answer.', at)
       break
 
     case 'essay':
@@ -694,6 +716,10 @@ function finalize(draft: Draft, report: Report, _survey?: ParseResult['survey'])
       break
 
     case 'fill_in_blank':
+      if (q.blanks.length > 0) {
+        checkBlanks(q, report)
+        break
+      }
       // Every listed variation is an accepted answer; the * is not needed here.
       q.answers = q.answers.map((a) => ({ ...a, correct: true }))
       if (q.answers.length === 0) report('error', 'Fill in the blank needs at least one accepted answer, like "a) photosynthesis".', at)
@@ -727,11 +753,25 @@ function finalize(draft: Draft, report: Report, _survey?: ParseResult['survey'])
       break
 
     case 'categorization':
+      // The template's "Category 1: Description": the description is the category's name in Canvas.
+      for (const c of q.categories) {
+        if (/^category\s*\d+$/i.test(c.name) && c.description) {
+          c.name = c.description
+          c.description = ''
+        }
+      }
       checkCategories(q, report)
       break
 
-    case 'numeric':
-      q.numeric = buildNumeric(draft, report)
+    case 'numeric': {
+      const all = buildNumeric(draft, report)
+      q.numeric = all[0] ?? null
+      q.numericMore = all.slice(1)
+      break
+    }
+
+    case 'hot_spot':
+      q.answers = []
       break
 
     case 'text_only':
@@ -760,6 +800,23 @@ function checkDropdowns(q: Question, report: Report): void {
   }
 }
 
+function checkBlanks(q: Question, report: Report): void {
+  const at = q.line
+  q.answers = []
+  for (const b of q.blanks) {
+    if (b.answers.length === 0) {
+      report('error', `[${b.name}] has no answers under it. List the accepted answers below it, like "a) photosynthesis".`, at)
+      continue
+    }
+    // No * at all: every answer is an accepted typed answer. A *: a dropdown, the starred choice correct.
+    if (!b.answers.some((a) => a.correct)) b.answers = b.answers.map((a) => ({ ...a, correct: true }))
+    else if (b.answers.filter((a) => a.correct).length > 1)
+      report('error', `[${b.name}] has more than one choice marked correct. For a dropdown, put * before only the correct choice; for typed answers, use no * at all.`, at)
+    if (!q.text.includes(`[${b.name}]`))
+      report('error', `The question does not contain [${b.name}], so Canvas would not know where that blank goes. Put [${b.name}] in the question where the blank should be.`, at)
+  }
+}
+
 function checkCategories(q: Question, report: Report): void {
   const at = q.line
   if (q.categories.length === 0) {
@@ -771,40 +828,42 @@ function checkCategories(q: Question, report: Report): void {
   }
 }
 
-function buildNumeric(draft: Draft, report: Report): NumericAnswer | null {
+function buildNumeric(draft: Draft, report: Report): NumericAnswer[] {
   const at = draft.q.line
+  // Every filled-in requirement is an accepted answer: Canvas accepts several, and Canvas Extractor
+  // Tools writes one for each a question has. The template's blank requirements are ignored.
   const filled = draft.numericBlocks.filter((b) => hasNumericValues(b.fields))
-  if (filled.length > 1) {
-    report('error', 'More than one numeric requirement is filled in. Fill in one, and leave the others blank or delete them.', at)
-    return null
-  }
-  const kind = filled[0]?.kind ?? ''
-  const f = filled[0]?.fields ?? {}
-  const num = (key: string) => parseNumber(f[key] ?? '')
-
-  if (/exact/.test(kind)) {
-    const value = num('answer')
-    if (value !== null) return { kind: 'exact', value }
-  } else if (/margin/.test(kind)) {
-    const value = num('answer')
-    const margin = num('+/-')
-    if (value !== null && margin !== null)
-      return { kind: 'margin', value, margin, marginType: /percent|%/i.test(f['type'] ?? '') ? 'percent' : 'absolute' }
-  } else if (/range/.test(kind)) {
-    const start = num('range start')
-    const end = num('range end')
-    if (start !== null && end !== null) {
-      if (start > end) report('error', 'Range start is larger than range end. Swap the two numbers.', at)
-      return { kind: 'range', start, end }
+  const out: NumericAnswer[] = []
+  for (const block of filled) {
+    const kind = block.kind
+    const f = block.fields
+    const num = (key: string) => parseNumber(f[key] ?? '')
+    let answer: NumericAnswer | null = null
+    if (/exact/.test(kind)) {
+      const value = num('answer')
+      if (value !== null) answer = { kind: 'exact', value }
+    } else if (/margin/.test(kind)) {
+      const value = num('answer')
+      const margin = num('+/-')
+      if (value !== null && margin !== null) answer = { kind: 'margin', value, margin, marginType: /percent|%/i.test(f['type'] ?? '') ? 'percent' : 'absolute' }
+    } else if (/range/.test(kind)) {
+      const start = num('range start')
+      const end = num('range end')
+      if (start !== null && end !== null) {
+        if (start > end) report('error', 'Range start is larger than range end. Swap the two numbers.', block.line)
+        answer = { kind: 'range', start, end }
+      }
+    } else if (/precis/.test(kind)) {
+      const value = num('answer')
+      const precision = num('precision')
+      if (value !== null && precision !== null) answer = { kind: 'precision', value, precision, precisionType: /signif/i.test(f['type'] ?? '') ? 'significant' : 'decimals' }
     }
-  } else if (/precis/.test(kind)) {
-    const value = num('answer')
-    const precision = num('precision')
-    if (value !== null && precision !== null)
-      return { kind: 'precision', value, precision, precisionType: /signif/i.test(f['type'] ?? '') ? 'significant' : 'decimals' }
+    if (answer) out.push(answer)
+    else report('error', `The "Requirement: ${kind}" answer is not complete. Fill in every line under it, or delete the requirement.`, block.line)
   }
-  report('error', 'Numeric needs one filled-in requirement: an exact answer, a margin of error, a range, or a precise response.', at)
-  return null
+  if (out.length === 0 && filled.length === 0)
+    report('error', 'Numeric needs one filled-in requirement: an exact answer, a margin of error, a range, or a precise response.', at)
+  return out
 }
 
 // ─── Quiz engine compatibility ─────────────────────────────────────────────────
@@ -835,14 +894,34 @@ const SUPPORTED: Record<QuizEngine, Set<QuestionType>> = {
     'numeric',
     'ordering',
     'text_only',
+    'hot_spot',
   ]),
+}
+
+/** Some blanks are dropdowns (a * on a choice) and some take typed answers. */
+export function isMixedBlanks(q: Question): boolean {
+  const dropdown = q.blanks.map(isDropdownBlank)
+  return dropdown.some(Boolean) && dropdown.some((d) => !d)
+}
+
+/** A blank whose answers are dropdown choices, one starred correct, rather than accepted typed answers. */
+export function isDropdownBlank(b: { answers: Array<{ correct: boolean }> }): boolean {
+  return b.answers.length > 1 && !b.answers.every((a) => a.correct)
 }
 
 const ENGINE_NAMES: Record<QuizEngine, string> = { classic: 'Classic Quizzes', new: 'New Quizzes' }
 
 /** Problems that depend on which engine the quiz is going to. */
-export function engineIssues(questions: Question[], engine: QuizEngine): Issue[] {
+export function engineIssues(questions: Question[], engine: QuizEngine, survey?: ParseResult['survey']): Issue[] {
   const out: Issue[] = []
+  if (survey && engine === 'new') {
+    out.push({
+      severity: 'error',
+      message: 'The app can create surveys only as Classic Quizzes. Choose Classic Quizzes for this survey, or create it in New Quizzes by hand.',
+      line: 0,
+      question: null,
+    })
+  }
   questions.forEach((q, index) => {
     if (!SUPPORTED[engine].has(q.type)) {
       const other: QuizEngine = engine === 'classic' ? 'new' : 'classic'
@@ -855,7 +934,18 @@ export function engineIssues(questions: Question[], engine: QuizEngine): Issue[]
     } else if (!canBuild(q, engine)) {
       out.push({
         severity: 'warning',
-        message: `The app cannot build ${TYPE_LABELS[q.type].toLowerCase()} questions in ${ENGINE_NAMES[engine]} yet. This question will be left out; add it by hand in Canvas.`,
+        message:
+          q.type === 'hot_spot'
+            ? 'Hot spot questions are built by hand: the app leaves this one out. Add it in Canvas after uploading, and draw the correct area on the image there.'
+            : `The app cannot build ${TYPE_LABELS[q.type].toLowerCase()} questions in ${ENGINE_NAMES[engine]} yet. This question will be left out; add it by hand in Canvas.`,
+        line: q.line,
+        question: index,
+        canvasTodo: true,
+      })
+    } else if (engine === 'classic' && q.type === 'fill_in_blank' && isMixedBlanks(q)) {
+      out.push({
+        severity: 'error',
+        message: 'Classic Quizzes cannot mix typed answers and dropdown choices in one question. Choose New Quizzes, or make every blank the same kind: all with * (dropdowns) or none with * (typed answers).',
         line: q.line,
         question: index,
       })

@@ -324,13 +324,15 @@ ipcMain.handle(
         message: 'The Google Doc changed since you last read it, so nothing was sent to Canvas. Check the quizzes below, which are the Doc as it is now, then upload again.',
       }
     }
-    const list: Array<{ key: string; title: string; engine: QuizEngine; questions: Question[] }> = []
+    const list: Array<{ key: string; title: string; engine: QuizEngine; questions: Question[]; survey?: 'survey' | 'graded_survey' }> = []
     for (const p of picks) {
       const q = read.quizzes[p.index]
       if (!q) return { ok: false as const, changed: true as const, message: 'A quiz you chose is no longer in the Doc. Check the quizzes below, then upload again.' }
       const title = String(p.title ?? '').trim().slice(0, 255)
       if (!title) return { ok: false as const, message: 'Every quiz needs a title. Type one in step 2.' }
-      list.push({ key: String(p.index), title, engine: p.engine, questions: q.result.questions.filter((x) => canBuild(x, p.engine)) })
+      if (q.result.survey && p.engine === 'new')
+        return { ok: false as const, message: `“${title}” is a survey, and the app can create surveys only as Classic Quizzes. Choose Classic Quizzes for it in step 2, then upload again.` }
+      list.push({ key: String(p.index), title, engine: p.engine, questions: q.result.questions.filter((x) => canBuild(x, p.engine)), survey: q.result.survey })
     }
     updateSettings({ lastEngine: list[list.length - 1].engine })
 
@@ -366,7 +368,7 @@ ipcMain.handle(
           const res = await createQuizInCourses({
             courseIds,
             engine: quiz.engine,
-            settings: { title: quiz.title, description: '' },
+            settings: { title: quiz.title, description: '', survey: quiz.survey },
             questions: quiz.questions,
             signal,
             shouldStop,

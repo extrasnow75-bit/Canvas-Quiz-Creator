@@ -142,6 +142,8 @@ interface Choice {
   orig: string
   /** The original gave it a letter. False for choices Canvas printed without one. */
   lettered: boolean
+  /** "Feedback for answer a:" lines that follow this choice, kept with it. */
+  after?: Source[]
 }
 
 interface Group {
@@ -169,7 +171,17 @@ interface Group {
   unclear: string | null
   /** Copied from Canvas ("Question 3" header, bank id): its choices may have no letters. */
   canvasStyle: boolean
+  /** One of the template's tagged blocks ([ordering], [stimulus], [hot spot]): written back as it was. */
+  raw?: Source[]
+  /** Fill in the blank with several blanks: the [blank1] lines and their answers, written back as they were. */
+  blankLines?: Source[]
 }
+
+// The template's tagged blocks, and lines that belong to the question above them.
+const BLOCK_OPEN = /^\[(ordering|stimulus|hot\s*spot)\]/i
+const BLOCK_CLOSE = /^\[(ordering|stimulus)\]$/i
+const BLANK_NAME = /^\[[^\]]+\]$/
+const ANSWER_FEEDBACK = /^feedback\s+for\s+answer\b/i
 
 // ─── Main ──────────────────────────────────────────────────────────────────────
 
@@ -247,7 +259,60 @@ export function reformatQuiz(input: DocLine[]): ReformatResult {
     return g
   }
 
+  /** The tagged block being copied through, and what ends it. */
+  let block: Group | null = null
   for (const l of src) {
+    // ── The template's tagged blocks: copied through untouched ──
+    if (block) {
+      const kind = (block.raw![0].text.match(BLOCK_OPEN)?.[1] ?? '').toLowerCase()
+      if (kind.startsWith('hot')) {
+        // A hot spot runs until the next question, Points or Type line, or block.
+        const ends = POINTS_LINE.test(l.text) || POINTS_TEMPLATE.test(l.text) || TYPE_LINE.test(l.text) || QUESTION_LINE.test(l.text) || (BLOCK_OPEN.test(l.text) && !/^\[hot\s*spot\s+area\]/i.test(l.text))
+        if (!ends) {
+          block.raw!.push(l)
+          continue
+        }
+        block = null
+      } else {
+        block.raw!.push(l)
+        if (BLOCK_CLOSE.test(l.text) && block.raw!.length > 1) block = null
+        continue
+      }
+    }
+    if (BLOCK_OPEN.test(l.text) && !/^\[hot\s*spot\s+area\]/i.test(l.text)) {
+      const stimulus = /^\[stimulus\]/i.test(l.text)
+      // A stimulus comes before its questions: the Points and Type lines read so far are theirs.
+      const keep: { points: Group['points']; type: Group['type'] } = { points: pendingPoints, type: pendingType }
+      block = startQuestion('#', '', '', false)
+      block.raw = [l]
+      if (stimulus) {
+        block.points = null
+        block.type = null
+        pendingPoints = keep.points
+        pendingType = keep.type
+      }
+      current = null
+      continue
+    }
+    // Fill in the blank with several blanks: from the first [blank1] line, the question's lines are
+    // the template's own layout, copied through.
+    if (current?.blankLines) {
+      const ends = POINTS_LINE.test(l.text) || POINTS_TEMPLATE.test(l.text) || TYPE_LINE.test(l.text) || QUESTION_LINE.test(l.text) || l.heading || QUIZ_END.test(l.text)
+      if (!ends) {
+        current.blankLines.push(l)
+        continue
+      }
+    } else if (current && BLANK_NAME.test(l.text) && current.choices.length === 0 && current.type && /^type:\s*f\b/i.test(current.type.text)) {
+      current.blankLines = [l]
+      continue
+    }
+    // Feedback on one answer stays with that answer.
+    if (current && current.choices.length > 0 && ANSWER_FEEDBACK.test(l.text)) {
+      const last = current.choices[current.choices.length - 1]
+      ;(last.after ??= []).push(l)
+      continue
+    }
+
     // ── Text copied out of Canvas ──
     if (CANVAS_NOISE.test(l.text)) {
       noteFormat('Removed text copied from the Canvas page')
@@ -398,12 +463,18 @@ export function reformatQuiz(input: DocLine[]): ReformatResult {
   }
 
   // Pass 4: answers, question by question.
-  for (const g of groups) fixAnswers(g, globalKey, changes)
+  for (const g of groups) if (!g.raw && !g.blankLines) fixAnswers(g, globalKey, changes)
 
   // Write it out.
   const lines: FixedLine[] = preamble.map((l) => ({ text: l.text, changed: l.text !== l.orig, heading: l.heading, headingLevel: l.headingLevel }))
   for (const g of groups) {
     if (lines.length > 0) lines.push({ text: '', changed: false, heading: false })
+    if (g.raw) {
+      if (g.points) lines.push({ text: `Points: ${g.points.value}`, changed: `Points: ${g.points.value}` !== g.points.orig, heading: false })
+      if (g.type) lines.push({ text: g.type.text, changed: g.type.text !== g.type.orig, heading: false })
+      for (const r of g.raw) lines.push({ text: r.text, changed: false, heading: r.heading, headingLevel: r.headingLevel })
+      continue
+    }
     if (g.points) {
       const text = `Points: ${g.points.value}`
       lines.push({ text, changed: text !== g.points.orig, heading: false })
@@ -413,9 +484,11 @@ export function reformatQuiz(input: DocLine[]): ReformatResult {
     if (qText !== g.questionOrig) noteFormat('Rewrote question numbers in the template’s "1)" style')
     lines.push({ text: qText, changed: qText !== g.questionOrig, heading: false })
     for (const b of g.body) lines.push({ text: b.text, changed: b.text !== b.orig, heading: b.heading, headingLevel: b.headingLevel })
+    for (const b of g.blankLines ?? []) lines.push({ text: b.text, changed: false, heading: false })
     for (const c of g.choices) {
       const text = `${c.correct ? '*' : ''}${c.letter}) ${c.text}`
       lines.push({ text, changed: text !== c.orig, heading: false })
+      for (const a of c.after ?? []) lines.push({ text: a.text, changed: false, heading: false })
     }
     for (const t of g.trailing) lines.push({ text: t.text, changed: t.text !== t.orig, heading: t.heading, headingLevel: t.headingLevel })
   }

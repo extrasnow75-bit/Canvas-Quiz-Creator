@@ -134,8 +134,9 @@ describe('New Quizzes', () => {
     })
   })
 
-  it('does not build fill in the blank or text only yet', () => {
-    expect(canBuild(one(['Type: F', 'Points: 1', '1) The ___ sun.', 'a) hot']), 'new')).toBe(false)
+  it('builds fill in the blank, but not text only or hot spot', () => {
+    expect(canBuild(one(['Type: F', 'Points: 1', '1) The ___ sun.', 'a) hot']), 'new')).toBe(true)
     expect(canBuild(one(['Type: Text only', 'Text to display: x']), 'new')).toBe(false)
+    expect(canBuild(one(['Points: 1', '[hot spot] 1) Click the heart']), 'new')).toBe(false)
   })
 })
