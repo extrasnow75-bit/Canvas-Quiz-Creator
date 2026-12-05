@@ -9,7 +9,7 @@ The purpose of this tool is to save the course developer the work of building qu
 Canvas Quiz Creator does three things:
 
 * **Reads quiz questions from a Google Doc.** One Doc can hold several quizzes; each heading above a set of questions becomes a quiz.
-* **Tidies poorly formatted questions** into the eCampus quiz template, in a new tab of the same Doc, with every changed line highlighted. The original questions are never changed.
+* **Tidies poorly formatted questions** into the eCampus quiz template, in a Reformatted questions tab of the same Doc, with the latest changes highlighted. The original questions are never changed.
 * **Creates the quizzes in Canvas**, as Classic Quizzes or New Quizzes, in one course or several at once.
 
 **What changed in the latest version** is listed on the [release page](https://github.com/extrasnow75-bit/Canvas-Quiz-Creator/releases/latest), so this article does not carry version history.
@@ -50,7 +50,7 @@ Everything here goes in the **Initial setup** panel at the top of the app. Each 
 
 **Google sign-in — required**
 
-The app reads the quiz questions from your Google Docs and writes the tidied questions to a new tab. 
+The app reads the quiz questions from your Google Docs and writes the tidied questions to a Reformatted questions tab. 
 
 Click *Sign in with Google*. Your normal browser opens. The first time, Google shows a warning that the app is unverified: choose *Advanced*, then Go to *Canvas Quiz Creator*. On the next screen, tick every box before choosing Continue — the app needs to read your Google Drive and edit Google Docs. Google asks you to sign in again about once a week; that is expected for apps still in testing.
 
@@ -88,7 +88,7 @@ Choose *Classic Quizzes* or *New Quizzes* for every quiz at once, then change an
 
 ### Step 3: Check and fix the questions
 
-Step 3 counts the questions that are ready, the problems the app can fix automatically, and the problems that need a person. It also lists anything to do in Canvas after uploading, such as adding an image, a hot spot question or questions from an item bank, and it is where each quiz from a reformatted tab is signed off. The full list of what is fixed and what is ignored, with before-and-after examples, is in [Canvas Quiz Creator: How Poor Quiz Formatting Is Fixed](https://docs.google.com/document/d/153Y91yMG7FFzfrkw6O8oQRBavEzxgz9reg-13tpzdpg/edit).
+Step 3 counts the questions that are ready, the problems the app can fix automatically, and the problems that need a person. It also lists anything to do in Canvas after uploading, such as adding an image, a hot spot question or questions from an item bank. The full list of what is fixed and what is ignored, with before-and-after examples, is in [Canvas Quiz Creator: How Poor Quiz Formatting Is Fixed](https://docs.google.com/document/d/153Y91yMG7FFzfrkw6O8oQRBavEzxgz9reg-13tpzdpg/edit).
 
 ### Step 4: Select Canvas courses to push quizzes to
 
@@ -98,7 +98,7 @@ Tick every course that should get the quizzes. The list shows the courses where 
 
 ### Upload quizzes to selected Canvas course(s)
 
-Above the Upload to Canvas button, Ready to upload lists the quizzes (title, Classic or New, number of questions) and the courses they go to, with the total number of quizzes the upload will create. If something is missing, the line under the button says what.
+Above the Upload to Canvas button, Ready to upload lists the quizzes (title, Classic or New, number of questions) and the courses they go to, with the total number of quizzes the upload will create. Upload to Canvas stays off until you tick the review box above it, confirming you compared the quizzes with the original questions, including every answer and point value. The box unticks itself if the questions, the quizzes chosen or their quiz types change afterwards. If something else is missing, the line under the button says what.
 
 While it runs, the app shows each quiz and course with its progress. **Stop after this course** finishes the course in progress and stops. When it finishes, each quiz has an **Open in Canvas** link. A failure in one course does not stop the others; if a quiz was partly created before a failure, the app says so and tells you to delete it before trying again. Uploading a quiz to a course it was already created in this session asks before making a second copy.
 
@@ -108,7 +108,7 @@ While it runs, the app shows each quiz and course with its progress. **Stop afte
 * **It does not set quiz settings** — due dates, availability, attempts, time limits, shuffling, access codes or question groups. Set them in Canvas.
 * **It does not decide which answer is correct.** It uses an asterisk, an answer line or answer key, Canvas's Correct Answer label, or one choice that stands out — and asks a person to check any answer it took from formatting. Gemini is never allowed to choose a correct answer.
 * **It does not change a quiz that is already in Canvas.** Uploading again makes a second copy.
-* **It does not change the faculty member's original questions.** Every fix goes to a new tab.
+* **It does not change the faculty member's original questions.** Every fix goes to the Reformatted questions tab.
 * **It does not build every Canvas question type.** See **Question Types** above.
 * **It does not read Word documents yet.** The questions must be in a Google Doc. (Uploading a Word document is planned.)
 
@@ -181,11 +181,11 @@ Open **Initial setup**, sign in with Google, and paste your Canvas token (and, i
 1. Choose the Google Doc with the questions.
 1. Choose Classic Quizzes or New Quizzes. Untick any quiz you do not want; check the titles.
 1. If the app indicates that formatting needs to be fixed in the Google Doc, choose *Fix automatically*.
-   1. Open the new *Reformatted questions* tab, compare the highlighted lines with the original, read the *Notes from the app* at the end, and fix anything that needs a person in the Doc.
+   1. Open the *Reformatted questions* tab, compare the highlighted lines with the original, read the *Notes from the app* at the end, and fix anything that needs a person in the Doc.
    1. If the app can't fix everything, you can ask Gemini (this needs a Gemini API key). After you choose Fix automatically, look for buttons that start with *Ask Gemini. . .*; Gemini's changes go into the same Reformatted questions tab, highlighted in purple, for you to check. Earlier versions of the tab are in File → Version history.
-   1. Choose *Read again*. Before *Upload to Canvas*, tick the review box to confirm you compared the quizzes with the original questions. The upload button stays off until you do.
+   1. Choose *Read again*. Compare the quizzes with the original questions again.
 1. Tick the course or courses.
-1. Read Ready to upload, then click *Upload to Canvas*.
+1. Read Ready to upload, tick the review box to confirm you checked the quizzes, then click *Upload to Canvas*.
 1. Open each quiz in Canvas, check it, set its settings, and publish it.
 
 ## Updates To The App
@@ -244,7 +244,7 @@ Google sign-in needs the OAuth client secret in .env.local (MAIN_VITE_GOOGLE_CLI
 ## The rules not to break
 
 * **The main process holds every credential.** The window never sees the Canvas token, the Google tokens or the Gemini key.
-* **The original questions are never changed.** Fixes go to a new tab, written with Google's revision guard so a Doc edited in the meantime is not overwritten.
+* **The original questions are never changed.** Fixes go to the Reformatted questions tab, written with Google's revision guard so a Doc edited in the meantime is not overwritten.
 * **Nothing decides a correct answer that the faculty member did not mark.** Answers taken from formatting are flagged for a person; Gemini's work is refused if it adds a correct answer, new wording or a point value.
 * **Every quiz is created unpublished.**
 
