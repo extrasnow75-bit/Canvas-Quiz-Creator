@@ -17,7 +17,7 @@ export function RevisionPanel(props: {
   fileId: string
   tabId: string
   hasGemini: boolean
-  /** Called after an accepted revision is written, with the tab it went to (Revised by Gemini). */
+  /** Called after an accepted revision is written, with the tab it went to (the Reformatted questions tab). */
   onApplied(stamp: string, target: { fileId: string; name: string; tabId: string | null }): void
 }) {
   const [instruction, setInstruction] = useState('')
@@ -55,13 +55,13 @@ export function RevisionPanel(props: {
     }
   }
 
-  const apply = async (replaceGemini = false) => {
+  const apply = async (replaceTab = false) => {
     if (!proposal) return
     setBusy('writing')
     setError(null)
     setConfirm(null)
     try {
-      const res = await window.api.quiz.applyRevision({ proposalId: proposal.proposalId, replaceGemini })
+      const res = await window.api.quiz.applyRevision({ proposalId: proposal.proposalId, replaceTab })
       if (!res.ok) {
         if (res.needsConfirm) setConfirm(res.message)
         else setError(res.message)
@@ -215,8 +215,9 @@ export function RevisionPanel(props: {
             </div>
           )}
           <p className="text-xs text-gray-600 m-0">
-            Using it writes to the <b>Revised by Gemini</b> tab, with a new time stamp at the top. The original and the no-AI Reformatted
-            questions tab are not changed. You will need to sign off each quiz again in step 3.
+            Using it rewrites the <b>Reformatted questions</b> tab, with a new time stamp at the top and Gemini’s changes highlighted
+            in purple. The original tab is not changed, and the earlier version is in File → Version history. You will need to tick
+            the review box again before uploading.
           </p>
         </div>
       )}

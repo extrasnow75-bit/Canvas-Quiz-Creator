@@ -23,7 +23,7 @@ import {
   type ListFilesArgs,
 } from './ipc/googleDrive'
 import { reformatDocument, problemsOf, addGuessWarnings, carriedGuessNotes, type DocumentFix } from './ipc/docReformat'
-import { addTabRequest, clearTabRequest, fillTabRequests, withoutAppNotes, newestAppTab, stampFor, tabUrl, uniqueTabTitle, GEMINI_TAB_TITLE, type HeaderNotes } from './ipc/docsWrite'
+import { addTabRequest, clearTabRequest, fillTabRequests, withoutAppNotes, newestAppTab, stampFor, tabUrl, uniqueTabTitle, GEMINI_TAB_TITLE, TAB_BASE_TITLE, type HeaderNotes, type TabKind } from './ipc/docsWrite'
 import type { FixedLine as WrittenLine } from './ipc/reformat'
 import type { FixedLine, ReformatResult as RuleResult } from './ipc/reformat'
 import { docToLines, listTabs, type DocsDocument } from './ipc/docLines'
@@ -292,8 +292,13 @@ ipcMain.handle(
       picks: Array<{ index: number; title: string; engine: QuizEngine }>
       courses: RunCourse[]
       jobId: string
+      /** A person ticked the review box above Upload to Canvas. */
+      reviewed?: boolean
     },
   ) => {
+    if (args?.reviewed !== true) {
+      return { ok: false as const, message: 'Nothing was uploaded. Tick the box above Upload to Canvas to confirm you reviewed the quizzes, then choose Upload to Canvas again.' }
+    }
     if (activeRun && !activeRun.done) {
       return { ok: false as const, message: 'Quizzes are already being created. Wait for that run to finish, then try again.' }
     }
@@ -543,72 +548,115 @@ function findTab(doc: DocsDocument, test: (t: any) => boolean): any {
   return walk((doc as any).tabs)
 }
 
-const isGeminiTab = (t: any) => (t?.tabProperties?.title ?? '').trim().toLowerCase() === GEMINI_TAB_TITLE.toLowerCase()
-
-const REPLACE_GEMINI_MESSAGE =
-  `The Doc already has a “${GEMINI_TAB_TITLE}” tab. Replacing it writes Gemini’s new version there, with a new time stamp. Anything changed by hand in that tab will be lost; the other tabs are not touched.`
+/** The app's own tabs, as titled now and by earlier versions ("Reformatted questions 2", "Revised by Gemini"). */
+const APP_TAB_TITLE = new RegExp(`^(?:${TAB_BASE_TITLE}(?: \\d+)?|${GEMINI_TAB_TITLE})$`, 'i')
+const titleOf = (t: any): string => (t?.tabProperties?.title ?? '').trim()
 
 /**
- * Write Gemini's version to the "Revised by Gemini" tab: replace the one there (the caller has
- * the person's go-ahead), or add it. A Doc the person cannot edit gets a new Doc instead.
+ * The revision each Doc was at right after the app last wrote one of its tabs. Unlike `appWrites`
+ * it is never moved on by a read, so it says whether anyone has typed in the Doc since the app wrote.
  */
-async function writeGeminiTab(
+const lastAppWrite = new Map<string, string>()
+
+/**
+ * The one tab the app writes in a Doc, for its own fixes and Gemini's alike: the tab being fixed
+ * when that is already one of the app's, else the "Reformatted questions" tab, or null when the Doc
+ * has none yet. The faculty member's original tab is never written. Earlier versions of each write
+ * are in the Doc's version history.
+ */
+function appTabFor(doc: DocsDocument, sourceTabId: string | null | undefined): any {
+  const source = sourceTabId ? findTab(doc, (t) => t?.tabProperties?.tabId === sourceTabId) : null
+  // A Doc the app made in My Drive (the original was view-only) is all app output.
+  const madeByApp = new RegExp(` – (?:${TAB_BASE_TITLE}|${GEMINI_TAB_TITLE})$`).test(doc.title ?? '')
+  if (source && (madeByApp || APP_TAB_TITLE.test(titleOf(source)))) return source
+  return findTab(doc, (t) => titleOf(t).toLowerCase() === TAB_BASE_TITLE.toLowerCase())
+}
+
+/** Writing from another tab replaces the app's tab: ask first if anyone may have typed in it since the app wrote it. */
+function needsReplaceConfirm(fileId: string, doc: DocsDocument, sourceTabId: string | null | undefined): boolean {
+  const target = appTabFor(doc, sourceTabId)
+  if (!target || target.tabProperties?.tabId === sourceTabId) return false
+  return !doc.revisionId || lastAppWrite.get(fileId) !== doc.revisionId
+}
+
+const REPLACE_TAB_MESSAGE =
+  `The Doc already has a “${TAB_BASE_TITLE}” tab, and it may have been edited since the app wrote it. Replacing it writes the new version there, with a new time stamp. To get back anything typed in that tab, use File → Version history in Google Docs. The original tab is not touched.`
+
+type WriteTarget = { fileId: string; name: string; tabId: string | null; tabTitle: string; inNewDoc: boolean; why?: string }
+
+/**
+ * Write the questions to the app's tab (see `appTabFor`): rewrite it, or add it. A Doc the person
+ * cannot edit, or one Google will not add a tab to, gets a new Doc in their My Drive instead.
+ */
+async function writeAppTab(
   fileId: string,
-  doc: DocsDocument,
+  sourceTabId: string | null | undefined,
   lines: WrittenLine[],
   notes: HeaderNotes,
   when: Date,
-): Promise<{ target: { fileId: string; name: string; tabId: string | null; tabTitle: string; inNewDoc: boolean; why?: string }; revisionId: string | null }> {
-  const docTitle = doc.title ?? 'Quiz questions'
+  kind: TabKind,
+): Promise<{ target: WriteTarget; revisionId: string | null }> {
   // Read again right before writing: Gemini may have taken a minute or two, and someone may have
   // typed into the tab meanwhile. The revision guard makes Google refuse the write if they did.
   const current = (await getGoogleDocStructure(fileId)) as DocsDocument
-  const existing = findTab(current, isGeminiTab)
+  const docTitle = current.title ?? 'Quiz questions'
+  const existing = appTabFor(current, sourceTabId)
+  let result: { target: WriteTarget; revisionId: string | null } | null = null
   if (existing) {
     const id = existing.tabProperties.tabId as string
     const content: Array<{ endIndex?: number }> = existing.documentTab?.body?.content ?? []
     const clear = clearTabRequest(id, content[content.length - 1]?.endIndex ?? 1)
-    const { revisionId } = await docsBatchUpdate(fileId, [...(clear ? [clear] : []), ...fillTabRequests(id, lines, notes, when, 'gemini')], current.revisionId)
-    return { target: { fileId, name: docTitle, tabId: id, tabTitle: GEMINI_TAB_TITLE, inNewDoc: false }, revisionId }
-  }
-  let why = 'You can only view the original Doc, not edit it, so Gemini’s version is in a new Doc in your My Drive instead.'
-  if (await canEditFile(fileId)) {
-    try {
-      const added = await docsBatchUpdate(fileId, [addTabRequest(GEMINI_TAB_TITLE)])
-      const id: string | undefined = added.replies[0]?.addDocumentTab?.tabProperties?.tabId
-      if (!id) throw new Error('Google added the tab but did not say which it was.')
-      const { revisionId } = await docsBatchUpdate(fileId, fillTabRequests(id, lines, notes, when, 'gemini'))
-      return { target: { fileId, name: docTitle, tabId: id, tabTitle: GEMINI_TAB_TITLE, inNewDoc: false }, revisionId }
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e)
-      if (SCOPE_PROBLEM.test(message)) throw e
-      why = `Google would not add a tab to the Doc, so Gemini’s version is in a new Doc in your My Drive instead. ${message.split(' Details for support:')[0]}`
+    const { revisionId } = await docsBatchUpdate(fileId, [...(clear ? [clear] : []), ...fillTabRequests(id, lines, notes, when, kind)], current.revisionId)
+    result = { target: { fileId, name: docTitle, tabId: id, tabTitle: titleOf(existing) || TAB_BASE_TITLE, inNewDoc: false }, revisionId }
+  } else {
+    let why = 'You can only view the original Doc, not edit it, so the questions are in a new Doc in your My Drive instead.'
+    if (await canEditFile(fileId)) {
+      try {
+        const title = uniqueTabTitle(listTabs(current).map((t) => t.title))
+        const added = await docsBatchUpdate(fileId, [addTabRequest(title)])
+        const id: string | undefined = added.replies[0]?.addDocumentTab?.tabProperties?.tabId
+        if (!id) throw new Error('Google added the tab but did not say which it was.')
+        const { revisionId } = await docsBatchUpdate(fileId, fillTabRequests(id, lines, notes, when, kind))
+        result = { target: { fileId, name: docTitle, tabId: id, tabTitle: title, inNewDoc: false }, revisionId }
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e)
+        if (SCOPE_PROBLEM.test(message)) throw e
+        why = `Google would not add a tab to the Doc, so the questions are in a new Doc in your My Drive instead. ${message.split(' Details for support:')[0]}`
+      }
+    }
+    if (!result) {
+      const name = `${docTitle} – ${TAB_BASE_TITLE}`
+      const created = await createGoogleDoc(name)
+      const { revisionId } = await docsBatchUpdate(created.fileId, fillTabRequests(undefined, lines, notes, when, kind))
+      const fresh = (await getGoogleDocStructure(created.fileId)) as DocsDocument
+      result = { target: { fileId: created.fileId, name, tabId: listTabs(fresh)[0]?.id ?? null, tabTitle: name, inNewDoc: true, why }, revisionId }
     }
   }
-  const name = `${docTitle} – ${GEMINI_TAB_TITLE}`
-  const created = await createGoogleDoc(name)
-  const { revisionId } = await docsBatchUpdate(created.fileId, fillTabRequests(undefined, lines, notes, when, 'gemini'))
-  const fresh = (await getGoogleDocStructure(created.fileId)) as DocsDocument
-  return { target: { fileId: created.fileId, name, tabId: listTabs(fresh)[0]?.id ?? null, tabTitle: name, inNewDoc: true, why }, revisionId }
+  if (result.revisionId) {
+    appWrites.set(result.target.fileId, result.revisionId)
+    lastAppWrite.set(result.target.fileId, result.revisionId)
+  }
+  lastDoc = null
+  return result
 }
 
 /**
- * Reformat the questions in one tab and write them to a new "Reformatted questions" tab of the
- * same Doc, with a time stamp at the top and every changed line highlighted. The original tab is
- * not touched.
+ * Reformat the questions in one tab and write them to the Doc's "Reformatted questions" tab (see
+ * `writeAppTab`), with a time stamp at the top and every changed line highlighted. The original tab
+ * is not touched.
  *
  * When the person cannot edit the Doc (shared view-only), or Google will not add a tab, the
  * questions go into a new Doc in their My Drive instead, and the result says so and why.
  */
-ipcMain.handle('quiz:reformat', async (_e, args: { fileId: string; tabId?: string; useAi?: boolean; replaceGemini?: boolean; level?: number | null; defaultPoints?: number | null }) => {
+ipcMain.handle('quiz:reformat', async (_e, args: { fileId: string; tabId?: string; useAi?: boolean; replaceTab?: boolean; level?: number | null; defaultPoints?: number | null }) => {
   try {
     const doc = (await getGoogleDocStructure(args.fileId)) as DocsDocument
-    // Ask before Gemini is called, not after: a Gemini tab may hold someone's hand edits.
-    if (args.useAi && findTab(doc, isGeminiTab) && !args.replaceGemini) {
-      return { ok: false as const, needsConfirm: true as const, message: REPLACE_GEMINI_MESSAGE }
-    }
     const tabs = listTabs(doc)
     const tabId = args.tabId && tabs.some((t) => t.id === args.tabId) ? args.tabId : tabs[0]?.id
+    // Ask before any work (and before Gemini is called): the app's tab may hold someone's hand edits.
+    if (!args.replaceTab && needsReplaceConfirm(args.fileId, doc, tabId)) {
+      return { ok: false as const, needsConfirm: true as const, message: REPLACE_TAB_MESSAGE }
+    }
     const content = withoutAppNotes(docToLines(doc, tabId))
     const options = { defaultPoints: typeof args.defaultPoints === 'number' ? args.defaultPoints : null }
     let fix: DocumentFix = reformatDocument(content, args.level, undefined, options)
@@ -670,44 +718,13 @@ ipcMain.handle('quiz:reformat', async (_e, args: { fileId: string; tabId?: strin
 
     const when = new Date()
     const notes = { check, needsPerson: problems, order: fix.quizzes.map((q) => q.title) }
-    const docTitle = doc.title ?? 'Quiz questions'
-    let target: { fileId: string; name: string; tabId: string | null; tabTitle: string; inNewDoc: boolean; why?: string } | null = null
-    let revisionId: string | null = null
-
-    let why: string | undefined
+    // With Gemini, only the lines Gemini changed from the app's own fixes are highlighted.
+    let lines = r.lines
     if (geminiUsed) {
       const rulesTexts = new Set(reformatDocument(content, args.level, undefined, options).lines.map((l) => l.text.trim()))
-      const lines = fix.lines.map((l) => ({ ...l, changed: !l.heading && l.text.trim() !== '' && !rulesTexts.has(l.text.trim()) }))
-      const written = await writeGeminiTab(args.fileId, doc, lines, notes, when)
-      target = written.target
-      revisionId = written.revisionId
-    } else if (await canEditFile(args.fileId)) {
-      try {
-        const title = uniqueTabTitle(tabs.map((t) => t.title))
-        const added = await docsBatchUpdate(args.fileId, [addTabRequest(title)])
-        const newTabId: string | undefined = added.replies[0]?.addDocumentTab?.tabProperties?.tabId
-        if (!newTabId) throw new Error('Google added the tab but did not say which it was.')
-        revisionId = (await docsBatchUpdate(args.fileId, fillTabRequests(newTabId, r.lines, notes, when))).revisionId
-        target = { fileId: args.fileId, name: docTitle, tabId: newTabId, tabTitle: title, inNewDoc: false }
-      } catch (e) {
-        const message = e instanceof Error ? e.message : String(e)
-        if (SCOPE_PROBLEM.test(message)) throw e
-        why = `Google would not add a tab to the Doc, so the questions are in a new Doc in your My Drive instead. ${message.split(' Details for support:')[0]}`
-      }
-    } else {
-      why = 'You can only view the original Doc, not edit it, so the questions are in a new Doc in your My Drive instead.'
+      lines = fix.lines.map((l) => ({ ...l, changed: !l.heading && l.text.trim() !== '' && !rulesTexts.has(l.text.trim()) }))
     }
-
-    if (!target) {
-      const name = `${docTitle} – Reformatted questions`
-      const created = await createGoogleDoc(name)
-      revisionId = (await docsBatchUpdate(created.fileId, fillTabRequests(undefined, r.lines, notes, when))).revisionId
-      const fresh = (await getGoogleDocStructure(created.fileId)) as DocsDocument
-      target = { fileId: created.fileId, name, tabId: listTabs(fresh)[0]?.id ?? null, tabTitle: name, inNewDoc: true, why }
-    }
-
-    if (revisionId) appWrites.set(target.fileId, revisionId)
-    lastDoc = null
+    const { target } = await writeAppTab(args.fileId, tabId, lines, notes, when, geminiUsed ? 'gemini' : 'rules')
     return {
       ok: true as const,
       nothingChanged: false as const,
@@ -794,26 +811,20 @@ ipcMain.handle('quiz:proposeRevision', async (_e, args: { fileId: string; tabId:
 })
 
 /**
- * Write an accepted revision to the "Revised by Gemini" tab, with a new time stamp at the top. A
- * revision of the Gemini tab replaces it; a revision of any other tab goes to the Gemini tab too,
- * never over the app's own fixes or the original, and replaces an existing Gemini tab only with
- * the person's go-ahead.
+ * Write an accepted revision to the app's tab, with a new time stamp at the top: the tab it revised,
+ * when that is the app's own, which is the usual case. The original tab is never written.
  */
-ipcMain.handle('quiz:applyRevision', async (_e, args: { proposalId: string; replaceGemini?: boolean }) => {
+ipcMain.handle('quiz:applyRevision', async (_e, args: { proposalId: string; replaceTab?: boolean }) => {
   const p = pendingRevision
   if (!p || p.id !== args.proposalId) return { ok: false as const, message: 'That proposed change is no longer available, because the Doc was read again or another change was asked for. Describe the change again and choose Ask Gemini.' }
   try {
     const doc = (await getGoogleDocStructure(p.fileId)) as DocsDocument
-    const existing = findTab(doc, isGeminiTab)
-    const revisingGeminiTab = existing && existing.tabProperties?.tabId === p.tabId
-    if (existing && !revisingGeminiTab && !args.replaceGemini) {
-      return { ok: false as const, needsConfirm: true as const, message: REPLACE_GEMINI_MESSAGE }
+    if (!args.replaceTab && needsReplaceConfirm(p.fileId, doc, p.tabId)) {
+      return { ok: false as const, needsConfirm: true as const, message: REPLACE_TAB_MESSAGE }
     }
     const when = new Date()
-    const { target, revisionId } = await writeGeminiTab(p.fileId, doc, p.lines, { check: p.check, needsPerson: p.problems, order: p.order }, when)
-    if (revisionId) appWrites.set(target.fileId, revisionId)
+    const { target } = await writeAppTab(p.fileId, p.tabId, p.lines, { check: p.check, needsPerson: p.problems, order: p.order }, when, 'gemini')
     pendingRevision = null
-    lastDoc = null
     return { ok: true as const, stamp: stampFor(when), url: tabUrl(target.fileId, target.tabId), fileId: target.fileId, name: target.name, tabId: target.tabId }
   } catch (e) {
     return { ok: false as const, message: toUserMessage(e, 'Gemini’s change could not be written to the Doc. You can choose Use this version again') }

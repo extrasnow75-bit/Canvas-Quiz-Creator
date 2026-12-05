@@ -35,25 +35,24 @@ interface Plan {
   include: boolean
   engine: QuizEngine
   title: string
-  /** "Ready for Canvas": a person has checked this quiz's reformatted questions. */
-  checked: boolean
 }
 
-/** Which of the app's tabs this is: its own fixes, Gemini's, or neither (the faculty member's). */
-function tabKind(doc: Loaded): 'rules' | 'gemini' | 'original' {
+/**
+ * Whether this is the app's tab (its own fixes and Gemini's, in one "Reformatted questions" tab;
+ * "Revised by Gemini" is the Gemini tab of versions before 0.4) or the faculty member's original.
+ */
+function tabKind(doc: Loaded): 'app' | 'original' {
   const title = doc.tabs.find((t) => t.id === doc.tabId)?.title ?? ''
-  if (/^Revised by Gemini/i.test(title) || /Revised by Gemini$/i.test(doc.name)) return 'gemini'
-  if (/^Reformatted questions/i.test(title) || /Reformatted questions$/i.test(doc.name)) return 'rules'
+  if (/^(Reformatted questions|Revised by Gemini)/i.test(title) || /(Reformatted questions|Revised by Gemini)$/i.test(doc.name)) return 'app'
   return 'original'
 }
 
-/** Questions the app or Gemini wrote: each quiz needs a person's check before Canvas. */
-const isReformatted = (doc: Loaded) => tabKind(doc) !== 'original'
+/** Questions the app or Gemini wrote. */
+const isReformatted = (doc: Loaded) => tabKind(doc) === 'app'
 
 const TAB_BADGE = {
   original: { label: 'Original questions', style: 'bg-gray-100 text-gray-800' },
-  rules: { label: 'Reformatted, no AI', style: 'bg-amber-100 text-amber-900' },
-  gemini: { label: 'Revised by Gemini', style: 'bg-purple-100 text-purple-900' },
+  app: { label: 'Reformatted questions', style: 'bg-amber-100 text-amber-900' },
 } as const
 
 const errorsIn = (issues: Issue[]) => issues.filter((i) => i.severity === 'error').length
@@ -240,10 +239,10 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
             // Only right after the app tidied the Doc: a quiz someone unticked stays unticked when they
             // switch tabs, even if it could not be read on the tab in between.
             const include = (prev.include || (tickNowReadable.current && wasUnreadable.has(keys[i]))) && q.result.questions.length > 0
-            return { ...prev, engine, include, checked: sameTab && prev.checked }
+            return { ...prev, engine, include }
           }
           const engine = fits(q, lastEngine) || !fits(q, other(lastEngine)) ? lastEngine : other(lastEngine)
-          return { include: q.result.questions.length > 0, engine, title: q.title ?? res.title ?? name, checked: false }
+          return { include: q.result.questions.length > 0, engine, title: q.title ?? res.title ?? name }
         }),
       )
       if (!before || before.fileId !== fileId) {
@@ -304,47 +303,41 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
 
   // ── Fixing ───────────────────────────────────────────────────────────────────
 
-  const [geminiConfirm, setGeminiConfirm] = useState<string | null>(null)
+  /** Writing would replace an app tab someone may have edited: the message, and which fix to run once they agree. */
+  const [geminiConfirm, setGeminiConfirm] = useState<{ message: string; useAi: boolean } | null>(null)
 
-  const runReformat = async (useAi: boolean, replaceGemini = false) => {
+  const runReformat = async (useAi: boolean, replaceTab = false) => {
     if (!doc) return
     setGeminiConfirm(null)
     setReformatBusy(useAi ? 'gemini' : 'rules')
     setReformatError(null)
     try {
       const points = totals.missingPoints > 0 && pointsValue !== null ? pointsValue : null
-      // Gemini works from the faculty member's original where the app knows it, else from the
-      // newest no-AI tab: never from its own earlier output.
-      const rulesTabs = doc.tabs.filter((t) => /^Reformatted questions/i.test(t.title))
-      const newestRules = rulesTabs[rulesTabs.length - 1]?.id
-      const kind = tabKind(doc)
-      const fromRules = (tab: string | null | undefined) => (tab ? (sources[tab] ?? tab) : null)
-      const geminiSource = kind === 'original' ? doc.tabId : kind === 'rules' ? fromRules(doc.tabId) : (fromRules(newestRules) ?? doc.tabId)
+      // Gemini works from the faculty member's original where the app knows it, else from the tab shown.
+      const geminiSource = tabKind(doc) === 'original' || !doc.tabId ? doc.tabId : (sources[doc.tabId] ?? doc.tabId)
       const res = await window.api.quiz.reformat({
         fileId: doc.fileId,
         tabId: (useAi ? geminiSource : doc.tabId) ?? undefined,
         useAi,
-        replaceGemini,
+        replaceTab,
         level: doc.level,
         defaultPoints: points,
       })
       if (!res.ok) {
-        if (res.needsConfirm) return setGeminiConfirm(res.message)
+        if (res.needsConfirm) return setGeminiConfirm({ message: res.message, useAi })
         return setReformatError(res.message)
       }
       setReformat(res)
       if (!res.nothingChanged) {
         const made = res.target.tabId
         const from = res.target.sourceTabId
-        if (!useAi && made && from) setSources((m) => ({ ...m, [made]: m[from] ?? from }))
+        if (made && from) setSources((m) => ({ ...m, [made]: m[from] ?? from }))
         tickNowReadable.current = true
         try {
           await read(res.target.fileId, res.target.name, { tabId: res.target.tabId ?? undefined, refresh: true, level: doc.level })
         } finally {
           tickNowReadable.current = false
         }
-        // New questions from the app: every quiz needs a person's check again.
-        setPlans((ps) => ps.map((p) => ({ ...p, checked: false })))
         setNotice(null)
       }
       setTimeout(() => document.getElementById('reformat-review')?.focus(), 0)
@@ -360,8 +353,21 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
   const quizzes = doc?.quizzes ?? []
   const signOff = !!doc && isReformatted(doc)
   const chosen = quizzes.filter((_, i) => plans[i]?.include)
-  /** Quizzes from a reformatted tab that nobody has signed off yet (step 3). */
-  const toCheck = signOff ? quizzes.filter((_, i) => plans[i]?.include && !plans[i]?.checked).length : 0
+  /**
+   * What the person confirms they reviewed before Upload to Canvas: the Doc and tab, and each included
+   * quiz's title, quiz type and questions. Any change to these (a new read with different questions,
+   * a fix, a Gemini change, a quiz ticked or unticked) unticks the review box.
+   */
+  const reviewKey = useMemo(
+    () => (doc ? JSON.stringify([doc.fileId, doc.tabId, quizzes.flatMap((q, i) => (plans[i]?.include ? [[plans[i].title.trim(), plans[i].engine, q.result.questions]] : []))]) : ''),
+    [doc, quizzes, plans],
+  )
+  const [reviewedKey, setReviewedKey] = useState<string | null>(null)
+  const reviewed = !!doc && reviewedKey === reviewKey
+  // Cleared, not just hidden: changing something and changing it back still needs a new tick.
+  useEffect(() => {
+    if (reviewedKey !== null && reviewedKey !== reviewKey) setReviewedKey(null)
+  }, [reviewKey, reviewedKey])
   /** Quizzes with no question the app can read now, but some once the automatic fixes run. */
   const unreadable = quizzes.filter((q) => q.result.questions.length === 0 && q.fixPreview.questionsAfterFix > 0)
   /** Quizzes with no question the app can find at all, even after the automatic fixes. */
@@ -409,9 +415,9 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
     if (!p?.include) return
     if (!fits(q, p.engine)) missing.push(`choose the other quiz type for “${p.title}”`)
     if (!p.title.trim()) missing.push('give every quiz a title')
-    if (signOff && !p.checked) missing.push(`sign off “${p.title}” in step 3`)
   })
   if (courses.length === 0) missing.push('tick at least one course')
+  if (doc && chosen.length > 0 && !reviewed) missing.push('tick the box above to confirm you reviewed the quizzes')
   const unique = [...new Set(missing)]
 
   // ── Launching ────────────────────────────────────────────────────────────────
@@ -470,7 +476,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
     setTimeout(() => resultsRef.current?.focus(), 0)
     let finished: Record<string, CourseRunStatus> | null = null
     try {
-      const res = await window.api.canvas.createQuizzes({ fileId: doc.fileId, tabId: doc.tabId, level: doc.level, picks, courses, jobId })
+      const res = await window.api.canvas.createQuizzes({ fileId: doc.fileId, tabId: doc.tabId, level: doc.level, picks, courses, jobId, reviewed })
       if (!res.ok && res.changed) {
         // Nothing was created: back to the main screen, with the Doc as it is now.
         setRun(null)
@@ -782,12 +788,10 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
           </Step>
 
           {/* 3 · Check and fix */}
-          <Step n={3} id={`${id}-s3`} title="Check and fix the questions" color={STEP_TILE.check} icon={<CheckFixIcon />} tone={totals.problems > 0 || toCheck > 0 ? 'warn' : 'done'}
+          <Step n={3} id={`${id}-s3`} title="Check and fix the questions" color={STEP_TILE.check} icon={<CheckFixIcon />} tone={totals.problems > 0 ? 'warn' : 'done'}
             right={totals.problems > 0
               ? <span className="text-[11px] font-black tracking-wide px-3 py-1 rounded-full bg-amber-100 text-amber-900">{totals.problems} TO FIX</span>
-              : toCheck > 0
-                ? <span className="text-[11px] font-black tracking-wide px-3 py-1 rounded-full bg-amber-100 text-amber-900">{toCheck} TO CHECK</span>
-                : <span className="text-[11px] font-black tracking-wide px-3 py-1 rounded-full bg-green-100 text-green-900">READY</span>}
+              : <span className="text-[11px] font-black tracking-wide px-3 py-1 rounded-full bg-green-100 text-green-900">READY</span>}
           >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="rounded-xl bg-slate-50 border border-gray-200 px-3 py-2.5"><b className="block text-[22px] leading-tight">{totals.ready}</b><small className="text-xs text-gray-700">{totals.ready === 1 ? 'question' : 'questions'} ready</small></div>
@@ -863,7 +867,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                 {reformatBusy === 'rules' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Wand2 className="w-4 h-4" aria-hidden="true" />}
                 {reformatBusy === 'rules' ? 'Fixing…' : tidyLabel + tidyCount}
               </button>
-              <span className="text-xs text-gray-600">No AI. Writes a new “Reformatted questions” tab in the Doc, with changes highlighted; the original is not changed.</span>
+              <span className="text-xs text-gray-600">No AI. Writes the questions to the Doc’s “Reformatted questions” tab, with changes highlighted; the original tab is not changed.</span>
             </div>
 
             <div className="mt-3 pt-2.5 border-t border-dashed border-gray-300 text-xs text-gray-700">
@@ -882,12 +886,12 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
             </div>
 
             {geminiConfirm && (
-              <div role="alert" aria-labelledby={`${id}-gc`} onKeyDown={(e) => e.key === 'Escape' && setGeminiConfirm(null)} className="mt-3 rounded-xl border-2 border-purple-300 bg-white p-3">
-                <p id={`${id}-gc`} className="m-0 text-[12.5px] text-gray-800">{geminiConfirm}</p>
+              <div role="alert" aria-labelledby={`${id}-gc`} onKeyDown={(e) => e.key === 'Escape' && setGeminiConfirm(null)} className="mt-3 rounded-xl border-2 border-amber-300 bg-white p-3">
+                <p id={`${id}-gc`} className="m-0 text-[12.5px] text-gray-800">{geminiConfirm.message}</p>
                 <div className="flex flex-wrap gap-2 mt-2.5">
-                  <button ref={(el) => el?.focus()} onClick={() => void runReformat(true, true)}
+                  <button ref={(el) => el?.focus()} onClick={() => void runReformat(geminiConfirm.useAi, true)}
                     className="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs font-black focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
-                    Replace the Revised by Gemini tab
+                    Replace the Reformatted questions tab
                   </button>
                   <button onClick={() => setGeminiConfirm(null)}
                     className="px-3.5 py-2 rounded-lg border border-gray-500 bg-white text-gray-800 text-xs font-bold hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
@@ -902,34 +906,13 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                 <span role="alert"><ErrorText message={reformatError} /></span>
               </p>
             )}
-            {signOff && chosen.length > 0 && (
-              <fieldset className="mt-3 border-0 p-0 m-0">
-                <legend className="text-[13px] font-black text-gray-900 mb-1.5">Sign off each quiz before uploading</legend>
-                <div className="space-y-1.5">
-                  {quizzes.map((q, i) => {
-                    const p = plans[i]
-                    if (!p?.include) return null
-                    return (
-                      <label key={quizKeys(quizzes)[i]} className="flex items-start gap-2.5 p-2.5 rounded-lg border border-gray-300 bg-white cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand">
-                        <input type="checkbox" checked={p.checked} onChange={(e) => setPlan(i, { checked: e.target.checked })} className="mt-0.5 w-[18px] h-[18px] flex-shrink-0 accent-brand" />
-                        <span className="text-[12.5px] text-gray-900">
-                          I compared <b>{p.title || 'this quiz'}</b> with the original questions, including every answer and point value the app read
-                          from the Doc.
-                        </span>
-                      </label>
-                    )
-                  })}
-                </div>
-              </fieldset>
-            )}
             {/* Gemini, for a change described in plain English: part of checking and fixing. */}
             {signOff && doc.tabId && (
               <RevisionPanel key={`${doc.fileId}:${doc.tabId}:${readCount}`} fileId={doc.fileId} tabId={doc.tabId} hasGemini={hasGemini}
                 onApplied={async (stamp, target) => {
                   setReformat(null)
                   await read(target.fileId, target.name, { tabId: target.tabId ?? undefined, refresh: true, level: doc.level })
-                  setPlans((ps) => ps.map((p) => ({ ...p, checked: false })))
-                  setNotice(`Gemini’s change was written to the Revised by Gemini tab at ${stamp}. Compare the quizzes again, then sign off each one in step 3.`)
+                  setNotice(`Gemini’s change was written to the Reformatted questions tab at ${stamp}, with the lines it changed highlighted in purple. Review the quizzes again before uploading.`)
                 }} />
             )}
           </Step>
@@ -960,7 +943,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                       <li key={q.index} className="text-[13px] text-gray-900">
                         <b className="block">{p?.title.trim() || 'Untitled quiz'}</b>
                         <span className="text-xs text-gray-700">
-                          {p ? ENGINE_NAME[p.engine].replace(/zes$/, 'z') : ''} ·{' '}
+                          {p ? ENGINE_NAME[p.engine].replace(/zes$/, 'z').replace(/zz$/, 'z') : ''} ·{' '}
                           {(() => {
                             // Count what will reach Canvas: questions the app cannot build in this
                             // quiz type are left out, and the person has to add them by hand.
@@ -1004,6 +987,42 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
             </p>
           )}
         </section>
+      )}
+
+      {/*
+        A person, not the app, decides the quizzes are right: Upload to Canvas stays off until this is
+        ticked, and it unticks itself whenever the questions, quizzes or quiz types change. Brand border
+        and a ring until ticked, so it reads as the step that is waiting; green once ticked.
+      */}
+      {doc && chosen.length > 0 && (
+        <label className={`flex items-start gap-4 p-5 rounded-2xl border-2 cursor-pointer select-none transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand has-[:focus-visible]:ring-offset-2 ${
+          reviewed ? 'bg-green-50 border-green-400' : 'bg-white border-brand ring-4 ring-brand/15 shadow-md hover:bg-gray-50'}`}>
+          <input type="checkbox" checked={reviewed} onChange={(e) => setReviewedKey(e.target.checked ? reviewKey : null)}
+            className="mt-0.5 w-6 h-6 flex-shrink-0 accent-green-600" />
+          <span className="min-w-0">
+            <span className={`block text-base font-black ${reviewed ? 'text-green-800' : 'text-brand'}`}>
+              {reviewed ? 'Reviewed and ready' : signOff ? 'Tick this box when you have reviewed the changes' : 'Tick this box when you have reviewed the quizzes'}
+            </span>
+            <span className="block text-[13.5px] text-gray-700 mt-1">
+              I compared {chosen.length === 1 ? 'the quiz' : chosen.length === 2 ? 'both quizzes' : `all ${chosen.length} quizzes`} with the original questions,
+              including every answer and point value.{signOff ? ' The changes are correct, and' : ''} {signOff ? (chosen.length === 1 ? 'it is' : 'they are') : (chosen.length === 1 ? 'It is' : 'They are')} ready for Canvas.
+            </span>
+            <span className={`block mt-2.5 px-3 py-2.5 rounded-lg border border-gray-200 text-[12.5px] text-gray-900 ${reviewed ? 'bg-white' : 'bg-gray-50'}`}>
+              {signOff ? (
+                <>
+                  These questions come from the Doc’s <b>{doc.tabs.find((t) => t.id === doc.tabId)?.title ?? 'Reformatted questions'}</b> tab, which the app
+                  {' '}or Gemini changed. The latest changes are highlighted; earlier versions are in File → Version history.{' '}
+                  <a href={`https://docs.google.com/document/d/${doc.fileId}/edit${doc.tabId ? `?tab=${encodeURIComponent(doc.tabId)}` : ''}`} target="_blank" rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()} className="text-blue-700 underline underline-offset-2 hover:text-blue-900">
+                    Open the tab<span className="sr-only"> (opens in your browser)</span>
+                  </a>
+                </>
+              ) : (
+                <>These questions come from the original tab, as written. The app has not changed them.</>
+              )}
+            </span>
+          </span>
+        </label>
       )}
 
       {dupConfirm && (

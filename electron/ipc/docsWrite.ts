@@ -24,10 +24,13 @@
 import type { FixedLine } from './reformat'
 
 export const TAB_BASE_TITLE = 'Reformatted questions'
-/** Gemini's work goes in a tab of its own, apart from the original and the app's own fixes. */
+/**
+ * Gemini's own tab, as versions before 0.4 wrote it. Gemini's work now goes in the Reformatted
+ * questions tab with the app's own fixes; this is kept so older Docs still open on that tab.
+ */
 export const GEMINI_TAB_TITLE = 'Revised by Gemini'
 
-/** Which of the app's tabs is being written: its own fixes, or Gemini's. */
+/** Who made the changes being written to the app's tab: its own rules, or Gemini. */
 export type TabKind = 'rules' | 'gemini'
 
 /** Pale yellow for the app's fixes, pale purple for Gemini's: dark text on either stays well above 4.5:1. */
@@ -161,12 +164,12 @@ function paragraphs(lines: FixedLine[], notes: HeaderNotes, when: Date, kind: Ta
   const count = groups.reduce((n, g) => n + g.needsPerson.length + g.check.length, 0)
   const header: Paragraph[] = [
     // Subtitle, not Heading 1: quiz titles are headings, and the app's own line must never look like one.
-    { text: `${kind === 'gemini' ? GEMINI_TAB_TITLE : TAB_BASE_TITLE} — ${stampFor(when)}`, style: 'SUBTITLE', highlight: false },
+    { text: `${TAB_BASE_TITLE} — ${stampFor(when)}`, style: 'SUBTITLE', highlight: false },
     {
       text:
         kind === 'gemini'
-          ? 'Lines Gemini changed from the Reformatted questions tab are highlighted in purple. Compare them with the original questions and the Reformatted questions tab, and fix anything wrong here, before creating the quiz. The other tabs were not changed.'
-          : 'Lines the app changed are highlighted. Compare them with the original questions, and fix anything wrong here, before creating the quiz. The original tab was not changed.',
+          ? 'Lines Gemini changed this time are highlighted in purple. Compare them with the original questions, and fix anything wrong here, before uploading. The original tab was not changed. Earlier versions of this tab are in File → Version history.'
+          : 'Lines the app changed this time are highlighted in yellow. Compare them with the original questions, and fix anything wrong here, before uploading. The original tab was not changed. Earlier versions of this tab are in File → Version history.',
       style: 'HEADING_6',
       highlight: false,
     },

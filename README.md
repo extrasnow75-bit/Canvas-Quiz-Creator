@@ -30,21 +30,25 @@ been tested against a real Canvas course.
 
 ## Fixing badly formatted questions
 
-**Fix automatically** in step 3 writes every quiz in the template format to a new **Reformatted
-questions** tab of the same Google Doc, each under its own heading.
-The original tab is not touched. The new tab starts with a time stamp and notes, and every line the
-app changed is highlighted, so the faculty member can compare it with the original.
+**Fix automatically** in step 3 writes every quiz in the template format to the **Reformatted
+questions** tab of the same Google Doc, each under its own heading. The Doc has one such tab: the
+app's fixes and Gemini's both go there, and earlier versions are in the Doc's version history.
+The original tab is not touched. The tab starts with a time stamp and notes, and every line changed
+in the latest write is highlighted (yellow for the app, purple for Gemini), so the faculty member
+can compare it with the original. Replacing a tab that may have been edited since the app wrote it
+asks first.
 
 1. **Rules first, no AI.** Other numbering and letter styles, misplaced asterisks, answer keys
    ("Answer: B" or a key at the end), bold or highlighted answers, choices typed on one line,
    points written into the question, and a missing `Type: MA`.
 2. **Gemini as the last resort,** only when asked, and only for quizzes the rules left with problems.
-   Its version goes into a third tab, **Revised by Gemini**, with Gemini's changes highlighted in
-   purple, so the original and the no-AI tab stay as they were. Its answer is used only if it adds no
+   Its version goes into the same Reformatted questions tab, with Gemini's changes highlighted in
+   purple; the original tab stays as it was. Its answer is used only if it adds no
    wording and invents no point values, and correct answers always come from the faculty member's
    own marks, never from Gemini. Plain-English changes requested from Gemini go to the same tab.
-3. **A person reviews.** The summary lists answer and point changes first. A quiz from a
-   reformatted tab cannot be uploaded until someone signs it off in step 3.
+3. **A person reviews.** The summary lists answer and point changes first. Upload to Canvas stays
+   off until someone ticks the review box above it, confirming they compared the quizzes with the
+   original questions. The box unticks itself whenever the questions, quizzes or quiz types change.
 4. **Points for questions with none.** When questions have no points, step 3 says how many and
    offers a number (1 to start with). Fix automatically adds that Points line to each of them,
    highlighted. Leave the field empty to add points yourself.

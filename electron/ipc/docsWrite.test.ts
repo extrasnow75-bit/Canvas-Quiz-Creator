@@ -163,8 +163,8 @@ describe('the Revised by Gemini tab', () => {
 
   it('says it is Gemini’s, with the time stamp, and how it is highlighted', () => {
     const paras = out.text.split('\n')
-    expect(paras[0]).toBe(`Revised by Gemini — ${stampFor(when)}`)
-    expect(paras[1]).toMatch(/^Lines Gemini changed from the Reformatted questions tab are highlighted in purple/)
+    expect(paras[0]).toBe(`Reformatted questions — ${stampFor(when)}`)
+    expect(paras[1]).toMatch(/^Lines Gemini changed this time are highlighted in purple/)
     expect(isAppHeaderLine(paras[0], true)).toBe(true)
     expect(isAppHeaderLine(paras[1], true)).toBe(true)
   })
