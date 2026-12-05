@@ -297,7 +297,7 @@ ipcMain.handle(
     },
   ) => {
     if (args?.reviewed !== true) {
-      return { ok: false as const, message: 'Nothing was uploaded. Tick the box above Upload to Canvas to confirm you reviewed the quizzes, then choose Upload to Canvas again.' }
+      return { ok: false as const, message: 'Nothing was uploaded. Tick “Confirm your review” above Upload to Canvas once you have checked the quizzes, then choose Upload to Canvas again.' }
     }
     if (activeRun && !activeRun.done) {
       return { ok: false as const, message: 'Quizzes are already being created. Wait for that run to finish, then try again.' }
@@ -566,9 +566,8 @@ const lastAppWrite = new Map<string, string>()
  */
 function appTabFor(doc: DocsDocument, sourceTabId: string | null | undefined): any {
   const source = sourceTabId ? findTab(doc, (t) => t?.tabProperties?.tabId === sourceTabId) : null
-  // A Doc the app made in My Drive (the original was view-only) is all app output.
-  const madeByApp = new RegExp(` – (?:${TAB_BASE_TITLE}|${GEMINI_TAB_TITLE})$`).test(doc.title ?? '')
-  if (source && (madeByApp || APP_TAB_TITLE.test(titleOf(source)))) return source
+  // Only by its tab's title: a Doc's own title says nothing about which tab is the faculty member's.
+  if (source && APP_TAB_TITLE.test(titleOf(source))) return source
   return findTab(doc, (t) => titleOf(t).toLowerCase() === TAB_BASE_TITLE.toLowerCase())
 }
 
@@ -579,8 +578,11 @@ function needsReplaceConfirm(fileId: string, doc: DocsDocument, sourceTabId: str
   return !doc.revisionId || lastAppWrite.get(fileId) !== doc.revisionId
 }
 
+const EDITED_SINCE_READ =
+  'The Google Doc was edited after the app read it, so nothing was written: writing now would undo those edits. Choose Read again, then try once more.'
+
 const REPLACE_TAB_MESSAGE =
-  `The Doc already has a “${TAB_BASE_TITLE}” tab, and it may have been edited since the app wrote it. Replacing it writes the new version there, with a new time stamp. To get back anything typed in that tab, use File → Version history in Google Docs. The original tab is not touched.`
+  `The Doc already has a “${TAB_BASE_TITLE}” tab, and it may have been edited since the app wrote it. Replacing it removes anything typed there. Choose Keep it to copy those edits first, or Replace the tab to go on; you can also get them back later from File → Version history. The original tab is not touched.`
 
 type WriteTarget = { fileId: string; name: string; tabId: string | null; tabTitle: string; inNewDoc: boolean; why?: string }
 
@@ -590,6 +592,8 @@ type WriteTarget = { fileId: string; name: string; tabId: string | null; tabTitl
  */
 async function writeAppTab(
   fileId: string,
+  /** The revision the lines were worked out from: if the Doc has moved on since, nothing is written. */
+  basedOn: string | null | undefined,
   sourceTabId: string | null | undefined,
   lines: WrittenLine[],
   notes: HeaderNotes,
@@ -599,6 +603,9 @@ async function writeAppTab(
   // Read again right before writing: Gemini may have taken a minute or two, and someone may have
   // typed into the tab meanwhile. The revision guard makes Google refuse the write if they did.
   const current = (await getGoogleDocStructure(fileId)) as DocsDocument
+  // The lines were worked out from an earlier read, perhaps minutes ago (Gemini, or a proposal the
+  // person was reading): writing them over edits made since would undo those edits without a word.
+  if (basedOn && current.revisionId && current.revisionId !== basedOn) throw new Error(EDITED_SINCE_READ)
   const docTitle = current.title ?? 'Quiz questions'
   const existing = appTabFor(current, sourceTabId)
   let result: { target: WriteTarget; revisionId: string | null } | null = null
@@ -724,7 +731,7 @@ ipcMain.handle('quiz:reformat', async (_e, args: { fileId: string; tabId?: strin
       const rulesTexts = new Set(reformatDocument(content, args.level, undefined, options).lines.map((l) => l.text.trim()))
       lines = fix.lines.map((l) => ({ ...l, changed: !l.heading && l.text.trim() !== '' && !rulesTexts.has(l.text.trim()) }))
     }
-    const { target } = await writeAppTab(args.fileId, tabId, lines, notes, when, geminiUsed ? 'gemini' : 'rules')
+    const { target } = await writeAppTab(args.fileId, doc.revisionId, tabId, lines, notes, when, geminiUsed ? 'gemini' : 'rules')
     return {
       ok: true as const,
       nothingChanged: false as const,
@@ -738,7 +745,7 @@ ipcMain.handle('quiz:reformat', async (_e, args: { fileId: string; tabId?: strin
 })
 
 /** A revision Gemini proposed, held here until a person accepts or discards it. */
-let pendingRevision: { id: string; fileId: string; tabId: string; lines: FixedLine[]; check: string[]; problems: string[]; order?: Array<string | null> } | null = null
+let pendingRevision: { id: string; fileId: string; tabId: string; revisionId: string | null; lines: FixedLine[]; check: string[]; problems: string[]; order?: Array<string | null> } | null = null
 
 /**
  * A revision's notes, quiz by quiz, each with its quiz's title in front ("Quiz 2 · Question 1: …"),
@@ -799,6 +806,7 @@ ipcMain.handle('quiz:proposeRevision', async (_e, args: { fileId: string; tabId:
       id: randomUUID(),
       fileId: args.fileId,
       tabId: args.tabId,
+      revisionId: doc.revisionId ?? null,
       lines: checked.lines,
       check: byQuiz?.check ?? checked.changes.filter((c) => c.kind !== 'format').map((c) => c.message),
       problems: byQuiz?.problems ?? problems,
@@ -823,10 +831,15 @@ ipcMain.handle('quiz:applyRevision', async (_e, args: { proposalId: string; repl
       return { ok: false as const, needsConfirm: true as const, message: REPLACE_TAB_MESSAGE }
     }
     const when = new Date()
-    const { target } = await writeAppTab(p.fileId, p.tabId, p.lines, { check: p.check, needsPerson: p.problems, order: p.order }, when, 'gemini')
+    const { target } = await writeAppTab(p.fileId, p.revisionId, p.tabId, p.lines, { check: p.check, needsPerson: p.problems, order: p.order }, when, 'gemini')
     pendingRevision = null
     return { ok: true as const, stamp: stampFor(when), url: tabUrl(target.fileId, target.tabId), fileId: target.fileId, name: target.name, tabId: target.tabId }
   } catch (e) {
+    if (e instanceof Error && e.message === EDITED_SINCE_READ) {
+      // Gemini's version was built from the Doc as it was: it can never be used now.
+      pendingRevision = null
+      return { ok: false as const, message: 'The Google Doc was edited after Gemini read it, so Gemini’s version was not written: it would have undone those edits. Describe the change again and choose Ask Gemini.' }
+    }
     return { ok: false as const, message: toUserMessage(e, 'Gemini’s change could not be written to the Doc. You can choose Use this version again') }
   }
 })

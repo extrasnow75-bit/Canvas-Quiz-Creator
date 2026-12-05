@@ -77,6 +77,12 @@ export function RevisionPanel(props: {
     }
   }
 
+  /** Keep the tab as it is: close the question and put focus back on "Use this version". */
+  const keepTab = () => {
+    setConfirm(null)
+    setTimeout(() => document.getElementById('revise-use')?.focus(), 0)
+  }
+
   const discard = () => {
     setProposal(null)
     setConfirm(null)
@@ -136,7 +142,7 @@ export function RevisionPanel(props: {
       )}
 
       {proposal && (
-        <div ref={proposalRef} tabIndex={-1} role="group" aria-labelledby="revise-proposal-h" className="rounded-xl border-2 border-purple-300 p-3.5 space-y-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+        <div ref={proposalRef} tabIndex={-1} role="group" aria-labelledby="revise-proposal-h" className="rounded-xl border-2 border-amber-300 p-3.5 space-y-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
           <h3 id="revise-proposal-h" className="text-sm font-black text-gray-900 m-0">Gemini’s proposed change</h3>
           {graded.length > 0 && (
             <div className="rounded-lg border-2 border-amber-400 bg-amber-50 p-3">
@@ -182,6 +188,7 @@ export function RevisionPanel(props: {
           )}
           <div className="flex flex-wrap gap-2">
             <button
+              id="revise-use"
               onClick={() => { if (busy === null && gradingConfirmed) void apply(false) }}
               aria-disabled={busy !== null || !gradingConfirmed || undefined}
               aria-describedby={gradingConfirmed ? undefined : 'revise-grading-why'}
@@ -202,13 +209,15 @@ export function RevisionPanel(props: {
             <p id="revise-grading-why" className="m-0 text-xs text-gray-700">To use this version, first tick the box confirming the changes to answers and points.</p>
           )}
           {confirm && (
-            <div role="alert" onKeyDown={(e) => e.key === 'Escape' && setConfirm(null)} className="rounded-lg border border-purple-300 bg-purple-50 p-2.5">
-              <p className="m-0 text-[12.5px] text-gray-800">{confirm}</p>
+            <div role="alertdialog" aria-labelledby="revise-confirm-h" aria-describedby="revise-confirm-text" onKeyDown={(e) => e.key === 'Escape' && keepTab()}
+              className="rounded-lg border-2 border-amber-300 bg-amber-50 p-2.5">
+              <p id="revise-confirm-h" className="m-0 text-[13px] font-black text-gray-900">Replace the Reformatted questions tab?</p>
+              <p id="revise-confirm-text" className="mt-1 mb-0 text-[12.5px] text-gray-800">{confirm}</p>
               <div className="flex flex-wrap gap-2 mt-2">
-                <button ref={(el) => el?.focus()} onClick={() => void apply(true)} className="px-3 py-1.5 rounded-lg bg-brand text-white text-xs font-black focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
-                  Replace it
+                <button onClick={() => void apply(true)} className="px-3 py-1.5 rounded-lg bg-brand text-white text-xs font-black focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
+                  Replace the Reformatted questions tab
                 </button>
-                <button onClick={() => setConfirm(null)} className="px-3 py-1.5 rounded-lg border border-gray-500 bg-white text-xs font-bold text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                <button autoFocus onClick={keepTab} className="px-3 py-1.5 rounded-lg border border-gray-500 bg-white text-xs font-bold text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
                   Keep it
                 </button>
               </div>
@@ -217,7 +226,7 @@ export function RevisionPanel(props: {
           <p className="text-xs text-gray-600 m-0">
             Using it rewrites the <b>Reformatted questions</b> tab, with a new time stamp at the top and Gemini’s changes highlighted
             in light orange. The original tab is not changed, and the earlier version is in File → Version history. You will need to tick
-            the review box again before uploading.
+            “Confirm your review” again before uploading.
           </p>
         </div>
       )}

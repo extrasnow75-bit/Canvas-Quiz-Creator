@@ -98,7 +98,7 @@ Tick every course that should get the quizzes. The list shows the courses where 
 
 ### Upload quizzes to selected Canvas course(s)
 
-Above the Upload to Canvas button, Ready to upload lists the quizzes (title, Classic or New, number of questions) and the courses they go to, with the total number of quizzes the upload will create. Upload to Canvas stays off until you tick the review box above it, confirming you compared the quizzes with the original questions, including every answer and point value. The box unticks itself if the questions, the quizzes chosen or their quiz types change afterwards. If something else is missing, the line under the button says what.
+Above the Upload to Canvas button, Ready to upload lists the quizzes (title, Classic or New, number of questions) and the courses they go to, with the total number of quizzes the upload will create. Upload to Canvas stays off until you tick Confirm your review above it: "I checked every question, answer and point value against the original." The box unticks itself, and says so, if the questions, the quizzes chosen or their quiz types change afterwards. The top of the Reformatted questions tab lists the questions with highlighted changes, quiz by quiz. If something else is missing, the line under the button says what.
 
 While it runs, the app shows each quiz and course with its progress. **Stop after this course** finishes the course in progress and stops. When it finishes, each quiz has an **Open in Canvas** link. A failure in one course does not stop the others; if a quiz was partly created before a failure, the app says so and tells you to delete it before trying again. Uploading a quiz to a course it was already created in this session asks before making a second copy.
 
@@ -153,7 +153,7 @@ Note that questions must be in the eCampus quiz template format: [Template Quiz]
 | File Upload | Yes (Type: File) | Builds it, with the calculator, file limit and file type settings |
 | Text block (Text only) | Yes (Type: Text only) | Reads it, but leaves it out with a warning: add it by hand in Canvas |
 | Ordering | Yes ([ordering] … [ordering]) | Builds it (items written in the correct order) |
-| Fill in the Blank | Yes (Type: F; [blank1], [blank2] for several blanks) | Builds it, with typed answers or dropdown blanks |
+| Fill in the Blank | Yes (Type: F; [blank1], [blank2] for several blanks) | Builds it, with typed answers or dropdown blanks. A typed answer is marked right only when it matches one of the listed answers exactly, so list every spelling you accept |
 | Hot Spot | Yes ([hot spot]) | Not built: listed under To do in Canvas, to add by hand |
 | Stimulus/Passage | Yes ([stimulus] … [stimulus]) | Not built: listed under To do in Canvas, to add by hand |
 | Formula | Reach out to the OCD | Not built: add it by hand in Canvas |
@@ -166,7 +166,7 @@ Notes:
 * **"(manual build)"** in the template comes from the earlier quiz tool. This app builds those types except where the tables above say otherwise.
 * **If the template says to reach out to the OCD**, do that before writing the questions, whatever the app can build.
 * **Feedback**: the template's Feedback lines (Feedback for answer a:, General feedback:, Correct answer feedback:, Incorrect answer feedback:) are uploaded with each question, in Classic and New Quizzes.
-* **Surveys**: put Quiz type: Survey (or Quiz type: Graded survey) under the quiz title. No answer needs an asterisk, and the quiz is created as a Classic Quizzes survey.
+* **Surveys**: put Quiz type: Survey (or Quiz type: Graded survey) under the quiz title, above the first question. No answer needs an asterisk, and the quiz is created as a Classic Quizzes survey.
 * **Documents from Canvas Extractor Tools** follow the template, so the app reads them as they are. The extractor's notes about questions it could not bring across, and any images or equations, are listed in step 3 under To do in Canvas.
 * The [Template Quiz (revised draft)](https://docs.google.com/document/d/1paArYgINZQW2fwsV5gFGH8bF7xUMbu4BvhbNIfzN77U/edit) has every layout above, including several blanks, feedback, ordering, passages, hot spots and surveys.
 
@@ -185,7 +185,7 @@ Open **Initial setup**, sign in with Google, and paste your Canvas token (and, i
    1. If the app can't fix everything, you can ask Gemini (this needs a Gemini API key). After you choose Fix automatically, look for buttons that start with *Ask Gemini. . .*; Gemini's changes go into the same Reformatted questions tab, highlighted in light orange, for you to check. Earlier versions of the tab are in File → Version history.
    1. Choose *Read again*. Compare the quizzes with the original questions again.
 1. Tick the course or courses.
-1. Read Ready to upload, tick the review box to confirm you checked the quizzes, then click *Upload to Canvas*.
+1. Read Ready to upload, tick Confirm your review once you have checked the quizzes, then click *Upload to Canvas*.
 1. Open each quiz in Canvas, check it, set its settings, and publish it.
 
 ## Updates To The App

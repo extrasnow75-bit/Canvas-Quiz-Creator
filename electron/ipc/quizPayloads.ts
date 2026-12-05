@@ -343,8 +343,8 @@ export function newQuizItemBody(q: Question, index: number, newId: () => string)
  * A fill in the blank question as New Quizzes' "rich-fill-blank" item. Each blank sits in the
  * question as <span id="blank_ID">, is listed in interaction_data.blanks, and is scored by its own
  * row in scoring_data.value; working_item_body is the teacher's copy with each answer in backticks.
- * Typed answers are "openEntry" (one accepted answer: TextCloseEnough, ignoring case and one typo;
- * several: TextInChoices); a blank with a starred choice is a "dropdown", scored by the choice's id.
+ * Typed answers are "openEntry", scored by TextInChoices: an exact match to one of the accepted answers;
+ * a blank with a starred choice is a "dropdown", scored by the choice's id.
  */
 function richFillBlank(q: Question, newId: () => string): Record<string, unknown> {
   const blanks: Blank[] = q.blanks.length > 0 ? q.blanks : [{ name: '', answers: q.answers }]
@@ -365,7 +365,7 @@ function richFillBlank(q: Question, newId: () => string): Record<string, unknown
     const answer = `\`${escapeHtml(firstAnswer(blanks[0]))}\``
     if (gap.test(body)) {
       body = body.replace(gap, `<span id="blank_${ids[0]}"></span>`)
-      working = working.replace(gap, answer)
+      working = working.replace(gap, () => answer)
     } else {
       body = `${body} <span id="blank_${ids[0]}"></span>`
       working = `${working} ${answer}`
@@ -387,9 +387,8 @@ function richFillBlank(q: Question, newId: () => string): Record<string, unknown
       const answers = b.answers.map((a) => a.text)
       wire.push({ id, answer_type: 'openEntry' })
       scoring.push(
-        answers.length > 1
-          ? { id, scoring_algorithm: 'TextInChoices', scoring_data: { value: answers, blank_text: text } }
-          : { id, scoring_algorithm: 'TextCloseEnough', scoring_data: { value: text, blank_text: text, ignore_case: true, edit_distance: 1 } },
+        // An exact match, as in Classic Quizzes: a near miss is not marked right without anyone choosing that.
+        { id, scoring_algorithm: 'TextInChoices', scoring_data: { value: answers, blank_text: text } },
       )
       shuffle[String(i)] = { children: null }
     }

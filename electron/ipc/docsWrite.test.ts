@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fillTabRequests, isAppHeaderLine, stampFor, tabUrl, uniqueTabTitle, clearTabRequest, newestAppTab, mergeNotes, groupNotes, withoutAppNotes, NOTES_TITLE } from './docsWrite'
+import { fillTabRequests, isAppHeaderLine, stampFor, tabUrl, uniqueTabTitle, clearTabRequest, newestAppTab, mergeNotes, groupNotes, withoutAppNotes, NOTES_TITLE, changedQuestions } from './docsWrite'
 import { docToLines, type DocsDocument } from './docLines'
 import { reformatQuiz } from './reformat'
 
@@ -34,8 +34,10 @@ describe('writing the reformatted tab', () => {
   it('writes a short header, pointing to the notes at the end', () => {
     expect(out.headings[0]).toMatch(/^Reformatted questions —/)
     const paras = out.text.split('\n')
-    expect(paras[2]).toBe(`1 note about what to check or fix is at the end of this tab, under “${NOTES_TITLE}”.`)
+    expect(paras[2]).toBe('Questions with highlighted changes: 1.')
     expect(isAppHeaderLine(paras[2], true)).toBe(true)
+    expect(paras[3]).toBe(`1 note about what to check or fix is at the end of this tab, under “${NOTES_TITLE}”.`)
+    expect(isAppHeaderLine(paras[3], true)).toBe(true)
   })
 
   it('puts the notes after the questions, under their own heading', () => {
@@ -74,7 +76,7 @@ describe('writing the reformatted tab', () => {
       },
     }
     const lines = docToLines(doc)
-    expect(lines.filter((l) => isAppHeaderLine(l.text, l.heading))).toHaveLength(3)
+    expect(lines.filter((l) => isAppHeaderLine(l.text, l.heading))).toHaveLength(4)
     const questions = withoutAppNotes(lines)
     expect(questions.some((l) => /Check:|Notes from the app/.test(l.text))).toBe(false)
     const again = reformatQuiz(questions)
@@ -164,7 +166,7 @@ describe('the Revised by Gemini tab', () => {
   it('says it is Gemini’s, with the time stamp, and how it is highlighted', () => {
     const paras = out.text.split('\n')
     expect(paras[0]).toBe(`Reformatted questions — ${stampFor(when)}`)
-    expect(paras[1]).toMatch(/^Lines Gemini changed this time are highlighted in light orange/)
+    expect(paras[1]).toMatch(/^Lines Gemini changed are highlighted in light orange\. Only the latest round/)
     expect(isAppHeaderLine(paras[0], true)).toBe(true)
     expect(isAppHeaderLine(paras[1], true)).toBe(true)
   })
@@ -173,6 +175,18 @@ describe('the Revised by Gemini tab', () => {
     const hl = (requests as any[]).filter((q) => q.updateTextStyle?.textStyle?.backgroundColor)
     expect(hl).toHaveLength(1)
     expect(hl[0].updateTextStyle.textStyle.backgroundColor.color.rgbColor).toEqual({ red: 1, green: 0.84, blue: 0.68 })
+  })
+})
+
+describe('the list of changed questions in the header', () => {
+  const L = (text: string, changed = false, heading = false) => ({ text, changed, heading })
+  it('names each quiz and counts a changed Points line for the question below it', () => {
+    expect(
+      changedQuestions([L('Quiz A', false, true), L('Points: 2', true), L('1) One'), L('a) x'), L('2) Two'), L('*a) y', true), L('Quiz B', false, true), L('3) Three', true)]),
+    ).toBe('Questions with highlighted changes: Quiz A: 1, 2; Quiz B: 3.')
+  })
+  it('says nothing when no question changed', () => {
+    expect(changedQuestions([L('1) One'), L('a) x')])).toBeNull()
   })
 })
 

@@ -47,8 +47,9 @@ asks first.
    wording and invents no point values, and correct answers always come from the faculty member's
    own marks, never from Gemini. Plain-English changes requested from Gemini go to the same tab.
 3. **A person reviews.** The summary lists answer and point changes first. Upload to Canvas stays
-   off until someone ticks the review box above it, confirming they compared the quizzes with the
-   original questions. The box unticks itself whenever the questions, quizzes or quiz types change.
+   off until someone ticks "Confirm your review" above it: "I checked every question, answer and point
+   value against the original." The box unticks itself, and says so, whenever the questions, quizzes or
+   quiz types change. The tab lists the questions with highlighted changes at the top.
 4. **Points for questions with none.** When questions have no points, step 3 says how many and
    offers a number (1 to start with). Fix automatically adds that Points line to each of them,
    highlighted. Leave the field empty to add points yourself.

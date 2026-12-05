@@ -20,7 +20,7 @@ export function ReformatReview({ result, onDismiss }: { result: Done; onDismiss(
       aria-labelledby="review-h"
       tabIndex={-1}
       id="reformat-review"
-      className="rounded-2xl border-2 border-purple-300 bg-white p-4 space-y-3 focus:outline-none"
+      className="rounded-2xl border-2 border-amber-300 bg-white p-4 space-y-3 focus:outline-none"
     >
       <div className="flex items-start gap-2">
         <h2 id="review-h" className="font-black text-[15px] text-gray-900 m-0 flex-1">
@@ -49,8 +49,8 @@ export function ReformatReview({ result, onDismiss }: { result: Done; onDismiss(
       )}
 
       {result.ai && (
-        <p className={`text-[12.5px] m-0 flex items-start gap-2 ${result.ai.used ? 'text-purple-900' : 'text-gray-700'}`}>
-          <span className="text-[10px] font-black tracking-wide px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 flex-shrink-0">GEMINI</span>
+        <p className={`text-[12.5px] m-0 flex items-start gap-2 ${result.ai.used ? 'text-orange-900' : 'text-gray-700'}`}>
+          <span className="text-[10px] font-black tracking-wide px-2 py-0.5 rounded-full bg-orange-100 text-orange-900 flex-shrink-0">GEMINI</span>
           <span>{result.ai.note}</span>
         </p>
       )}

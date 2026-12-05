@@ -225,6 +225,28 @@ export function checkFallback(source: DocLine[], ruleBased: ReformatResult, aiLi
         return { ok: false, reason: `${name}: Gemini paired “${m.left.slice(0, 40)}” with “${m.right.slice(0, 40)}”, which the original does not pair, so its version was not used.` }
       }
     }
+    // Where the app's own reading found this question, Gemini may not move its feedback or drop a blank's answers.
+    const rq = ruleBased.parsed.questions.find((r) => r.number !== null && r.number === pq.number)
+    if (rq) {
+      const feedbackOf = (q: typeof pq) => {
+        const m = new Map<string, string>()
+        for (const a of [...q.answers, ...q.blanks.flatMap((b) => b.answers)]) if (a.feedback) m.set(words(a.feedback), words(a.text))
+        return m
+      }
+      const before = feedbackOf(rq)
+      for (const [fb, answer] of feedbackOf(pq)) {
+        if (before.has(fb) && before.get(fb) !== answer) {
+          return { ok: false, reason: `${name}: Gemini moved a feedback to a different answer, so its version was not used.` }
+        }
+      }
+      for (const b of rq.blanks) {
+        const after = pq.blanks.find((x) => words(x.name) === words(b.name))
+        const kept = new Set((after?.answers ?? []).map((a) => words(a.text)))
+        if (b.answers.some((a) => !kept.has(words(a.text)))) {
+          return { ok: false, reason: `${name}: Gemini left out an accepted answer for the blank [${b.name.slice(0, 40)}], so its version was not used.` }
+        }
+      }
+    }
     if (pq.categories.length > 0 && !sameCategories(source, pq.categories)) {
       return { ok: false, reason: `${name}: Gemini put answers in categories the original does not, so its version was not used.` }
     }

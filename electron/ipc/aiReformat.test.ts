@@ -198,3 +198,30 @@ describe('Gemini changes to answers and points', () => {
     expect(picked.map((c) => c.message)).toEqual(['Question 1: correct answer changes from a) to b).', 'Question 2: points change from 1 to 5.'])
   })
 })
+
+describe('Gemini fallback and feedback', () => {
+  // Question 1 the rules can read, with feedback on choice a; question 2 they cannot lay out.
+  const src = [
+    line('Points: 1'),
+    line('1) Pick the gas'),
+    line('a) Oxygen'),
+    line('Feedback for answer a: Oxygen is a gas.'),
+    line('*b) Helium'),
+    line('Points: 2'),
+    line('What is the largest planet in the solar system, is it Mars or Jupiter or Venus'),
+    line('Jupiter', { bold: true }),
+  ]
+  const rules = reformatQuiz(src)
+  const q2 = ['Points: 2', '2) What is the largest planet in the solar system', 'a) Mars', 'b) Jupiter', 'c) Venus']
+
+  it('refuses a version that moves a feedback to another answer', () => {
+    const check = checkFallback(src, rules, ['Points: 1', '1) Pick the gas', '*a) Helium', 'Feedback for answer a: Oxygen is a gas.', 'b) Oxygen', ...q2])
+    expect(check).toMatchObject({ ok: false })
+    if (!check.ok) expect(check.reason).toMatch(/moved a feedback/)
+  })
+
+  it('accepts the same version with the feedback left where it was', () => {
+    const check = checkFallback(src, rules, ['Points: 1', '1) Pick the gas', 'a) Oxygen', 'Feedback for answer a: Oxygen is a gas.', '*b) Helium', ...q2])
+    expect(check.ok).toBe(true)
+  })
+})

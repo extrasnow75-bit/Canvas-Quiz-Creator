@@ -44,7 +44,7 @@ const HIGHLIGHT: Record<TabKind, object> = {
 }
 
 // "Check:" and "Still needs a person:" headings are the notes as tabs written before v0.2.2 had them, at the top.
-const HEADER_PREFIXES = [`${TAB_BASE_TITLE} —`, `${GEMINI_TAB_TITLE} —`, 'Lines the app changed', 'Lines Gemini changed', 'Check:', 'Still needs a person:']
+const HEADER_PREFIXES = [`${TAB_BASE_TITLE} —`, `${GEMINI_TAB_TITLE} —`, 'Lines the app changed', 'Lines Gemini changed', 'Only the latest', 'Questions with highlighted changes', 'Check:', 'Still needs a person:']
 const NOTES_POINTER = /^\d+ notes? about what to check or fix (?:is|are) at the end of this tab/
 
 /** The heading of the notes section at the end of a tab the app wrote. Everything from it on is notes. */
@@ -163,7 +163,47 @@ function styleFor(l: FixedLine): Style {
   return level === 0 ? 'TITLE' : (`HEADING_${Math.min(6, Math.max(1, level))}` as Style)
 }
 
+/**
+ * "Questions with highlighted changes: Quiz 1: 2, 5; Quiz 2: 1." Highlights are not read out by
+ * screen readers in Google Docs, so the header says in words where they are. A changed Points or
+ * Type line counts for the question below it. Null when no question changed.
+ */
+export function changedQuestions(lines: FixedLine[]): string | null {
+  const byQuiz: Array<{ title: string | null; numbers: string[] }> = []
+  let title: string | null = null
+  let question: string | null = null
+  let pending = false
+  const add = (n: string) => {
+    let group = byQuiz[byQuiz.length - 1]
+    if (!group || group.title !== title) byQuiz.push((group = { title, numbers: [] }))
+    if (!group.numbers.includes(n)) group.numbers.push(n)
+  }
+  for (const l of lines) {
+    if (l.heading) {
+      title = l.text.trim() || title
+      question = null
+      pending = false
+      continue
+    }
+    const q = l.text.match(/^\*?\s*(\d{1,4}|#)\s*[).]/) ?? l.text.match(/^\[(?:ordering|hot\s*spot)\]\s*(\d{1,4}|#)\s*[).]/i)
+    if (q && !/^\*/.test(l.text)) {
+      question = q[1] === '#' ? 'an unnumbered question' : q[1]
+      if (l.changed || pending) add(question)
+      pending = false
+      continue
+    }
+    if (!l.changed || !l.text.trim()) continue
+    // A Points or Type line belongs to the question below it; any other line to the one above.
+    if (/^(?:points?|(?:question\s+)?type)\s*[:=]/i.test(l.text.trim()) || question === null) pending = true
+    else add(question)
+  }
+  if (byQuiz.length === 0) return null
+  const list = byQuiz.map((g) => (byQuiz.length > 1 || g.title ? `${g.title ?? 'Untitled quiz'}: ${g.numbers.join(', ')}` : g.numbers.join(', ')))
+  return `Questions with highlighted changes: ${list.join('; ')}.`
+}
+
 function paragraphs(lines: FixedLine[], notes: HeaderNotes, when: Date, kind: TabKind): Paragraph[] {
+  const changedList = changedQuestions(lines)
   const groups = groupNotes(notes)
   const count = groups.reduce((n, g) => n + g.needsPerson.length + g.check.length, 0)
   const header: Paragraph[] = [
@@ -172,11 +212,12 @@ function paragraphs(lines: FixedLine[], notes: HeaderNotes, when: Date, kind: Ta
     {
       text:
         kind === 'gemini'
-          ? 'Lines Gemini changed this time are highlighted in light orange. Compare them with the original questions, and fix anything wrong here, before uploading. The original tab was not changed. Earlier versions of this tab are in File → Version history.'
-          : 'Lines the app changed this time are highlighted in yellow. Compare them with the original questions, and fix anything wrong here, before uploading. The original tab was not changed. Earlier versions of this tab are in File → Version history.',
+          ? 'Lines Gemini changed are highlighted in light orange. Only the latest round of changes is highlighted, so compare the whole tab with the original questions, and fix anything wrong here, before uploading. The original tab was not changed. Earlier versions of this tab are in File → Version history.'
+          : 'Lines the app changed are highlighted in yellow. Only the latest round of changes is highlighted, so compare the whole tab with the original questions, and fix anything wrong here, before uploading. The original tab was not changed. Earlier versions of this tab are in File → Version history.',
       style: 'HEADING_6',
       highlight: false,
     },
+    ...(changedList ? [{ text: changedList, style: 'HEADING_6' as const, highlight: false }] : []),
     ...(count > 0
       ? [{ text: `${count} ${count === 1 ? 'note' : 'notes'} about what to check or fix ${count === 1 ? 'is' : 'are'} at the end of this tab, under “${NOTES_TITLE}”.`, style: 'HEADING_6' as const, highlight: false, bold: true }]
       : []),

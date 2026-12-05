@@ -181,7 +181,11 @@ interface Group {
 const BLOCK_OPEN = /^\[(ordering|stimulus|hot\s*spot)\]/i
 const BLOCK_CLOSE = /^\[(ordering|stimulus)\]$/i
 const BLANK_NAME = /^\[[^\]]+\]$/
-const ANSWER_FEEDBACK = /^feedback\s+for\s+answer\b/i
+const ANSWER_FEEDBACK = /^feedback\s+for\s+(?:this\s+)?answer\b/i
+/** Any of the template's Feedback lines. */
+const FEEDBACK_LINE = /^(?:feedback\s+for\b|(?:general|correct\s+answer|incorrect\s+answer)\s+feedback\s*:)/i
+/** A line that starts a choice: "a)", "*b.", "C)". */
+const CHOICE_START = /^\*?\s*[a-z]\s*[).]/i
 
 // ─── Main ──────────────────────────────────────────────────────────────────────
 
@@ -261,7 +265,16 @@ export function reformatQuiz(input: DocLine[]): ReformatResult {
 
   /** The tagged block being copied through, and what ends it. */
   let block: Group | null = null
+  /** The choice whose "Feedback for answer" the last line was: the next plain line may carry it on. */
+  let feedbackOf: Group['choices'][number] | null = null
   for (const l of src) {
+    const continues: Group['choices'][number] | null = feedbackOf
+    feedbackOf = null
+    if (continues && l.text.trim() && !l.heading && !CHOICE_START.test(l.text) && !QUESTION_LINE.test(l.text) && !POINTS_LINE.test(l.text) && !TYPE_LINE.test(l.text) && !FEEDBACK_LINE.test(l.text) && !BLOCK_OPEN.test(l.text)) {
+      ;(continues.after ??= []).push(l)
+      feedbackOf = continues
+      continue
+    }
     // ── The template's tagged blocks: copied through untouched ──
     if (block) {
       const kind = (block.raw![0].text.match(BLOCK_OPEN)?.[1] ?? '').toLowerCase()
@@ -274,9 +287,20 @@ export function reformatQuiz(input: DocLine[]): ReformatResult {
         }
         block = null
       } else {
-        block.raw!.push(l)
-        if (BLOCK_CLOSE.test(l.text) && block.raw!.length > 1) block = null
-        continue
+        // The closing tag may be missing: a Points or Type line, another block, a marked answer or a
+        // question ends the block, so the rest of the quiz is not copied through as part of it.
+        // (The parser reports the missing tag.)
+        const ordering = kind === 'ordering'
+        const items = block.raw!.slice(1).some((x) => /^(?:\d{1,3}\s*[.)]|[a-z]\s*\))\s+/i.test(x.text))
+        const ends =
+          POINTS_LINE.test(l.text) || POINTS_TEMPLATE.test(l.text) || TYPE_LINE.test(l.text) || (BLOCK_OPEN.test(l.text) && !BLOCK_CLOSE.test(l.text)) ||
+          /^\*\s*[a-z]\s*[).]/i.test(l.text) || ((!ordering || items) && QUESTION_LINE.test(l.text) && /\?\s*$/.test(l.text))
+        if (!ends) {
+          block.raw!.push(l)
+          if (BLOCK_CLOSE.test(l.text) && block.raw!.length > 1) block = null
+          continue
+        }
+        block = null
       }
     }
     if (BLOCK_OPEN.test(l.text) && !/^\[hot\s*spot\s+area\]/i.test(l.text)) {
@@ -310,6 +334,7 @@ export function reformatQuiz(input: DocLine[]): ReformatResult {
     if (current && current.choices.length > 0 && ANSWER_FEEDBACK.test(l.text)) {
       const last = current.choices[current.choices.length - 1]
       ;(last.after ??= []).push(l)
+      feedbackOf = last
       continue
     }
 

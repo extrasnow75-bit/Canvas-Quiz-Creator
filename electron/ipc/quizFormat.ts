@@ -77,7 +77,7 @@ const EXTRACTOR_NOTES = [
   /^this is an? ".*" question, which the app cannot write out yet\b/i,
 ]
 /** "[image: a cell]" or "[equation: x^2]": Canvas Extractor Tools' mark where the question had one. */
-const MEDIA_RE = /\[(image|equation)(?::\s*([^\]]*))?\]/gi
+const MEDIA_RE = /\[(image|equation)(?::\s*([^\][\n]{0,500}))?\]/gi
 /** Canvas's own placeholder for an answer slot left empty. */
 const EMPTY_SLOT_RE = /^no answer text provided\.?$/i
 const CATEGORY_RE = /^([^:=]{1,80}):\s*(.*)$/
@@ -247,12 +247,18 @@ export function parseQuiz(input: Array<DocLine | string>): ParseResult {
   const issue = (severity: Issue['severity'], message: string, line: number, question: number | null, canvasTodo?: boolean) =>
     issues.push(canvasTodo ? { severity, message, line, question, canvasTodo } : { severity, message, line, question })
 
-  // "Quiz type: Survey" anywhere above the questions makes this a survey: read it first, so every
-  // question is checked as a survey question.
+  // "Quiz type: Survey" above the first question makes this a survey: read it first, so every
+  // question is checked as a survey question. Further down it is a mistake, not a setting: one stray
+  // line must not turn a graded quiz into a survey.
   let survey: ParseResult['survey']
-  for (const l of lines) {
+  const firstQuestion = lines.findIndex((l) => !l.heading && (QUESTION_RE.test(clean(l.text)) || ORDERING_OPEN_RE.test(clean(l.text)) || HOT_SPOT_RE.test(clean(l.text))))
+  for (const [at, l] of lines.entries()) {
     const m = clean(l.text).match(QUIZ_TYPE_RE)
     if (!m || l.heading) continue
+    if (firstQuestion >= 0 && at > firstQuestion) {
+      issues.push({ severity: 'error', message: '"Quiz type:" has to go under the quiz title, above the first question. Move this line up, or delete it.', line: at, question: null })
+      continue
+    }
     if (/^graded\s+survey$/i.test(m[1].trim())) survey = 'graded_survey'
     else if (/^survey$/i.test(m[1].trim())) survey = 'survey'
   }
@@ -266,6 +272,10 @@ export function parseQuiz(input: Array<DocLine | string>): ParseResult {
 
   lines.forEach((raw, i) => {
     const text = clean(raw.text)
+    // A feedback runs on only into the line straight after it: an empty line, or any line read as
+    // something else, ends it.
+    const carry = draft?.feedbackTo
+    if (draft) draft.feedbackTo = undefined
     if (!text) return
 
     // Headings are section titles ("Multiple Choice Template:", "Module 3 Quiz"), never content —
@@ -292,6 +302,12 @@ export function parseQuiz(input: Array<DocLine | string>): ParseResult {
     }
 
     // Inside one of the template's tagged blocks.
+    if (draft?.block && draft.block !== 'hot_spot' && endsOpenBlock(draft, text)) {
+      // The closing tag is missing: end the block here rather than fold the rest of the quiz into it.
+      const tag = draft.block === 'ordering' ? '[ordering]' : '[stimulus]'
+      issue('error', `This ${tag} block has no closing ${tag} line, so it was ended at the next question. Add ${tag} on its own line where the block ends.`, draft.q.line, questions.length)
+      finish()
+    }
     if (draft?.block === 'ordering') {
       if (ORDERING_CLOSE_RE.test(text)) {
         finish()
@@ -405,7 +421,7 @@ export function parseQuiz(input: Array<DocLine | string>): ParseResult {
       return
     }
 
-    absorbLine(draft, text, raw, i, (sev, msg, line) => issue(sev, msg, line, questions.length))
+    absorbLine(draft, text, raw, i, (sev, msg, line) => issue(sev, msg, line, questions.length), carry)
   })
 
   finish()
@@ -457,17 +473,52 @@ function startQuestion(i: number, m: RegExpMatchArray, pending: Pending, report:
   }
 }
 
-/** Where a "Feedback for answer a:" line belongs: answer a of the current blank, or of the question. */
-function answerFor(q: Question, letter: string): Answer | undefined {
-  const list = q.blanks.length > 0 ? q.blanks[q.blanks.length - 1].answers : q.type === 'multiple_dropdowns' ? [] : q.answers
-  return list[letter.toLowerCase().charCodeAt(0) - 97]
+/** The letter each answer was written with ("c" for "c) Paris"), kept apart from the answer itself. */
+const LETTERS = new WeakMap<Answer, string>()
+function lettered(a: Answer, letter: string): Answer {
+  LETTERS.set(a, letter.toLowerCase())
+  return a
 }
 
-function absorbLine(draft: Draft, text: string, raw: DocLine, i: number, report: Report): void {
+/**
+ * Where a "Feedback for answer c:" line belongs: the answer written as c) in the current blank, or in
+ * the question. By the letter, not the position, so a skipped or missing letter cannot move it.
+ */
+function answerFor(q: Question, letter: string): Answer | undefined {
+  const list = q.blanks.length > 0 ? q.blanks[q.blanks.length - 1].answers : q.type === 'multiple_dropdowns' ? [] : q.answers
+  return list.find((a) => LETTERS.get(a) === letter.toLowerCase())
+}
+
+/**
+ * Whether `text` cannot belong to the open [ordering] or [stimulus] block: a Points or Type line,
+ * another block, or (once an ordering block has its items) a question. Then its closing tag is missing.
+ */
+function endsOpenBlock(draft: Draft, text: string): boolean {
+  if (POINTS_RE.test(text) || TYPE_RE.test(text) || ORDERING_OPEN_RE.test(text) || HOT_SPOT_RE.test(text)) return true
+  // A correct-answer mark: ordering items and passages never have one.
+  if (/^\*\s*[a-z]\s*[).]/i.test(text)) return true
+  // Ordering items and passages can be numbered too, so a numbered line ends the block only when it
+  // reads as a question: it ends in a question mark (after the items, for an ordering block).
+  if (draft.block === 'ordering' && draft.q.answers.length === 0) return false
+  return QUESTION_RE.test(text) && /\?\s*$/.test(text)
+}
+
+/** A line that is plainly part of the question's content, never more of a feedback. */
+function isContentLine(draft: Draft, text: string): boolean {
+  return (
+    ANSWER_RE.test(text) || EMPTY_ANSWER_RE.test(text) || DROPDOWN_VAR_RE.test(text) || DISTRACTORS_RE.test(text) ||
+    REQUIREMENT_RE.test(text) || CHOOSE_ONE_RE.test(text) || (draft.declared === 'categorization' && CATEGORY_RE.test(text))
+  )
+}
+
+function absorbLine(draft: Draft, text: string, raw: DocLine, i: number, report: Report, feedbackTo?: (more: string) => void): void {
   const { q, declared } = draft
-  // Only a line straight after a feedback line can carry it on.
-  const feedbackTo = draft.feedbackTo
-  draft.feedbackTo = undefined
+  // A feedback that runs over more than one line: before anything else reads the line as content.
+  if (feedbackTo && !isContentLine(draft, text)) {
+    feedbackTo(text)
+    draft.feedbackTo = feedbackTo
+    return
+  }
 
   // Type-specific blocks first: their lines would otherwise read as question text.
   switch (declared) {
@@ -501,7 +552,7 @@ function absorbLine(draft: Draft, text: string, raw: DocLine, i: number, report:
       }
       const a = q.blanks.length > 0 ? text.match(ANSWER_RE) : null
       if (a) {
-        q.blanks[q.blanks.length - 1].answers.push({ text: a[3].trim(), correct: a[1] === '*' })
+        q.blanks[q.blanks.length - 1].answers.push(lettered({ text: a[3].trim(), correct: a[1] === '*' }, a[2]))
         return
       }
       break
@@ -589,7 +640,7 @@ function absorbLine(draft: Draft, text: string, raw: DocLine, i: number, report:
       body = body.replace(/^\*\s*/, '')
       report('warning', 'The * is after the letter. It is read as marking the correct answer; the template puts it before the letter, like *a).', i)
     }
-    q.answers.push({ text: body, correct })
+    q.answers.push(lettered({ text: body, correct }, answer[2]))
     return
   }
 
@@ -601,13 +652,6 @@ function absorbLine(draft: Draft, text: string, raw: DocLine, i: number, report:
 
   if (draft.inStem) {
     q.text = joinText(q.text, text)
-    return
-  }
-
-  // A feedback that runs over more than one line.
-  if (feedbackTo) {
-    feedbackTo(text)
-    draft.feedbackTo = feedbackTo
     return
   }
 
@@ -790,7 +834,13 @@ function checkDropdowns(q: Question, report: Report): void {
     report('error', 'Multiple dropdowns needs at least one [Variable] line followed by its options.', at)
     return
   }
+  const seen = new Set<string>()
   for (const d of q.dropdowns) {
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(d.variable))
+      report('error', `[${d.variable}] is not a name Canvas can use for a dropdown. Use only letters, numbers, - and _, like [color1].`, at)
+    if (seen.has(d.variable.toLowerCase()))
+      report('error', `[${d.variable}] is listed twice. Give each dropdown its own name, like [color1] and [color2].`, at)
+    seen.add(d.variable.toLowerCase())
     if (d.options.length < 2) report('error', `[${d.variable}] needs at least two options. Add another option on its own line below it.`, at)
     // The template lists the correct answer first. A * anywhere overrides that.
     if (!d.options.some((o) => o.correct) && d.options.length > 0) d.options[0].correct = true
@@ -803,7 +853,15 @@ function checkDropdowns(q: Question, report: Report): void {
 function checkBlanks(q: Question, report: Report): void {
   const at = q.line
   q.answers = []
+  const seen = new Set<string>()
   for (const b of q.blanks) {
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(b.name))
+      report('error', `[${b.name}] is not a name Canvas can use for a blank. Use only letters, numbers, - and _, like [blank1].`, at)
+    if (seen.has(b.name.toLowerCase()))
+      report('error', `[${b.name}] is listed twice. Give each blank its own name, like [blank1] and [blank2].`, at)
+    seen.add(b.name.toLowerCase())
+    if (q.text.split(`[${b.name}]`).length > 2)
+      report('error', `[${b.name}] appears more than once in the question. Each blank needs its own name, like [blank1] and [blank2].`, at)
     if (b.answers.length === 0) {
       report('error', `[${b.name}] has no answers under it. List the accepted answers below it, like "a) photosynthesis".`, at)
       continue
@@ -860,6 +918,13 @@ function buildNumeric(draft: Draft, report: Report): NumericAnswer[] {
     }
     if (answer) out.push(answer)
     else report('error', `The "Requirement: ${kind}" answer is not complete. Fill in every line under it, or delete the requirement.`, block.line)
+  }
+  // Several filled-in requirements of different kinds is how a template value left in place (an
+  // "Answer = 0" under Exact) shows up: Canvas would accept it too.
+  if (new Set(out.map((a) => a.kind)).size > 1) {
+    const say = (a: NumericAnswer) =>
+      a.kind === 'exact' ? `exactly ${a.value}` : a.kind === 'margin' ? `${a.value} ± ${a.margin}${a.marginType === 'percent' ? '%' : ''}` : a.kind === 'range' ? `${a.start} to ${a.end}` : `${a.value} (precision ${a.precision})`
+    report('warning', `This question accepts ${out.length} answers: ${out.map(say).join('; ')}. If one is a value left over from the template, delete it.`, at)
   }
   if (out.length === 0 && filled.length === 0)
     report('error', 'Numeric needs one filled-in requirement: an exact answer, a margin of error, a range, or a precise response.', at)
@@ -948,6 +1013,21 @@ export function engineIssues(questions: Question[], engine: QuizEngine, survey?:
         message: 'Classic Quizzes cannot mix typed answers and dropdown choices in one question. Choose New Quizzes, or make every blank the same kind: all with * (dropdowns) or none with * (typed answers).',
         line: q.line,
         question: index,
+      })
+    } else if (engine === 'new' && q.type === 'fill_in_blank' && [q.text, ...q.answers.map((a) => a.text), ...q.blanks.flatMap((b) => b.answers.map((a) => a.text))].some((t) => t.includes('`'))) {
+      out.push({
+        severity: 'error',
+        message: 'New Quizzes uses the ` character to mark blanks, so it cannot appear in a fill in the blank question or its answers. Remove it, or choose Classic Quizzes.',
+        line: q.line,
+        question: index,
+      })
+    } else if (engine === 'new' && (q.type === 'true_false' || q.type === 'fill_in_blank') && [...q.answers, ...q.blanks.flatMap((b) => b.answers)].some((a) => a.feedback)) {
+      out.push({
+        severity: 'warning',
+        message: 'New Quizzes has no place for feedback on each answer of this question type, so that feedback is not uploaded. Add it in Canvas after uploading, or use the question’s general feedback.',
+        line: q.line,
+        question: index,
+        canvasTodo: true,
       })
     } else if (engine === 'classic' && q.type === 'file_upload' && q.fileUpload) {
       const f = q.fileUpload
