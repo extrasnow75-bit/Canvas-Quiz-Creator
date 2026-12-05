@@ -216,7 +216,7 @@ export function RevisionPanel(props: {
           )}
           <p className="text-xs text-gray-600 m-0">
             Using it rewrites the <b>Reformatted questions</b> tab, with a new time stamp at the top and Gemini’s changes highlighted
-            in purple. The original tab is not changed, and the earlier version is in File → Version history. You will need to tick
+            in light orange. The original tab is not changed, and the earlier version is in File → Version history. You will need to tick
             the review box again before uploading.
           </p>
         </div>

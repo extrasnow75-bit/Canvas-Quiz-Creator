@@ -33,10 +33,14 @@ export const GEMINI_TAB_TITLE = 'Revised by Gemini'
 /** Who made the changes being written to the app's tab: its own rules, or Gemini. */
 export type TabKind = 'rules' | 'gemini'
 
-/** Pale yellow for the app's fixes, pale purple for Gemini's: dark text on either stays well above 4.5:1. */
+/**
+ * Pale yellow for the app's fixes, light orange for Gemini's: dark text on either stays well above
+ * 4.5:1. Neither is in Google's highlight palette, so neither is mistaken for a faculty member's
+ * highlight, and the orange is not the purple or green the Blueprint tools use. docLines.ts ignores both.
+ */
 const HIGHLIGHT: Record<TabKind, object> = {
   rules: { color: { rgbColor: { red: 1, green: 0.95, blue: 0.6 } } },
-  gemini: { color: { rgbColor: { red: 0.91, green: 0.86, blue: 1 } } },
+  gemini: { color: { rgbColor: { red: 1, green: 0.84, blue: 0.68 } } },
 }
 
 // "Check:" and "Still needs a person:" headings are the notes as tabs written before v0.2.2 had them, at the top.
@@ -168,7 +172,7 @@ function paragraphs(lines: FixedLine[], notes: HeaderNotes, when: Date, kind: Ta
     {
       text:
         kind === 'gemini'
-          ? 'Lines Gemini changed this time are highlighted in purple. Compare them with the original questions, and fix anything wrong here, before uploading. The original tab was not changed. Earlier versions of this tab are in File → Version history.'
+          ? 'Lines Gemini changed this time are highlighted in light orange. Compare them with the original questions, and fix anything wrong here, before uploading. The original tab was not changed. Earlier versions of this tab are in File → Version history.'
           : 'Lines the app changed this time are highlighted in yellow. Compare them with the original questions, and fix anything wrong here, before uploading. The original tab was not changed. Earlier versions of this tab are in File → Version history.',
       style: 'HEADING_6',
       highlight: false,

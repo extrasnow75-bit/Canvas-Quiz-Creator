@@ -12,7 +12,7 @@
 **A person confirms before anything reaches Canvas**
 
 - **Review box before Upload to Canvas.** Upload to Canvas stays off until you tick "I compared the quizzes with the original questions, including every answer and point value." It unticks itself if the questions, the quizzes chosen or their quiz types change afterwards. This replaces the per-quiz sign-off in step 3.
-- **One tab for the app's changes.** Fix automatically and Gemini now both write to the Doc's "Reformatted questions" tab (yellow highlights for the app, purple for Gemini), instead of making "Reformatted questions 2" or a separate "Revised by Gemini" tab. The original tab is never changed, and earlier versions are in File → Version history. If the tab may have been edited since the app wrote it, the app asks before replacing it.
+- **One tab for the app's changes.** Fix automatically and Gemini now both write to the Doc's "Reformatted questions" tab (yellow highlights for the app, light orange for Gemini), instead of making "Reformatted questions 2" or a separate "Revised by Gemini" tab. The original tab is never changed, and earlier versions are in File → Version history. If the tab may have been edited since the app wrote it, the app asks before replacing it.
 
 **Help Center**
 

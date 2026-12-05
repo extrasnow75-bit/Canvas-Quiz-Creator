@@ -182,7 +182,7 @@ Open **Initial setup**, sign in with Google, and paste your Canvas token (and, i
 1. Choose Classic Quizzes or New Quizzes. Untick any quiz you do not want; check the titles.
 1. If the app indicates that formatting needs to be fixed in the Google Doc, choose *Fix automatically*.
    1. Open the *Reformatted questions* tab, compare the highlighted lines with the original, read the *Notes from the app* at the end, and fix anything that needs a person in the Doc.
-   1. If the app can't fix everything, you can ask Gemini (this needs a Gemini API key). After you choose Fix automatically, look for buttons that start with *Ask Gemini. . .*; Gemini's changes go into the same Reformatted questions tab, highlighted in purple, for you to check. Earlier versions of the tab are in File → Version history.
+   1. If the app can't fix everything, you can ask Gemini (this needs a Gemini API key). After you choose Fix automatically, look for buttons that start with *Ask Gemini. . .*; Gemini's changes go into the same Reformatted questions tab, highlighted in light orange, for you to check. Earlier versions of the tab are in File → Version history.
    1. Choose *Read again*. Compare the quizzes with the original questions again.
 1. Tick the course or courses.
 1. Read Ready to upload, tick the review box to confirm you checked the quizzes, then click *Upload to Canvas*.

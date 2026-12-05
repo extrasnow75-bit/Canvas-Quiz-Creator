@@ -34,7 +34,7 @@ been tested against a real Canvas course.
 questions** tab of the same Google Doc, each under its own heading. The Doc has one such tab: the
 app's fixes and Gemini's both go there, and earlier versions are in the Doc's version history.
 The original tab is not touched. The tab starts with a time stamp and notes, and every line changed
-in the latest write is highlighted (yellow for the app, purple for Gemini), so the faculty member
+in the latest write is highlighted (yellow for the app, light orange for Gemini), so the faculty member
 can compare it with the original. Replacing a tab that may have been edited since the app wrote it
 asks first.
 
@@ -43,7 +43,7 @@ asks first.
    points written into the question, and a missing `Type: MA`.
 2. **Gemini as the last resort,** only when asked, and only for quizzes the rules left with problems.
    Its version goes into the same Reformatted questions tab, with Gemini's changes highlighted in
-   purple; the original tab stays as it was. Its answer is used only if it adds no
+   light orange; the original tab stays as it was. Its answer is used only if it adds no
    wording and invents no point values, and correct answers always come from the faculty member's
    own marks, never from Gemini. Plain-English changes requested from Gemini go to the same tab.
 3. **A person reviews.** The summary lists answer and point changes first. Upload to Canvas stays

@@ -68,7 +68,7 @@ export interface TabInfo {
 /**
  * A highlight colour that means something in eCampus's own workflow, not an answer, so it never
  * marks a choice correct. Light green is QA's "ready for Canvas" mark (Blueprint Tools), and
- * purple is how this app's own "Revised by Gemini" tab, and other tools, mark changed lines.
+ * purple is how other tools (and this app's "Revised by Gemini" tab before 0.4) mark changed lines.
  * Google's palette leaves no doubt between these and yellow: green has more green than red or
  * blue, purple more blue than green with at least as much red.
  */
@@ -80,17 +80,18 @@ export function isWorkflowColor(rgb?: { red?: number; green?: number; blue?: num
   // Purple needs real red and blue, with blue at least level with red: pure blue (#0000ff) and
   // pinks such as light magenta (#ead1dc) are not purple, and still count as highlights.
   const purple = b > g + 0.04 && r >= g && r > 0.5 && b > 0.8 && b >= r - 0.02
-  return green || purple || isAppYellow(r, g, b)
+  return green || purple || isAppColor(r, g, b)
 }
 
 /**
- * The pale yellow this app highlights its own changes with in a Reformatted questions tab
- * (docsWrite.ts). It says "the app changed this line", never "this is the answer": read as an
- * answer mark, tidying a tidied tab would mark the one line the app had changed as correct.
+ * The pale yellow (the app's fixes) and light orange (Gemini's) this app highlights changes with in
+ * a Reformatted questions tab (docsWrite.ts). They say "this line was changed", never "this is the
+ * answer": read as an answer mark, tidying a tidied tab would mark the one changed line as correct.
+ * Matched exactly, so a faculty member's own yellow or orange highlight still counts.
  */
-function isAppYellow(r: number, g: number, b: number): boolean {
+function isAppColor(r: number, g: number, b: number): boolean {
   const near = (x: number, y: number) => Math.abs(x - y) < 0.01
-  return near(r, 1) && near(g, 0.95) && near(b, 0.6)
+  return near(r, 1) && ((near(g, 0.95) && near(b, 0.6)) || (near(g, 0.84) && near(b, 0.68)))
 }
 
 export function listTabs(doc: DocsDocument): TabInfo[] {

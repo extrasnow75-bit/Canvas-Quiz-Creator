@@ -912,7 +912,7 @@ export function QuizBuilder({ ready, onRunBusy, hasGemini, site, onSiteChange, o
                 onApplied={async (stamp, target) => {
                   setReformat(null)
                   await read(target.fileId, target.name, { tabId: target.tabId ?? undefined, refresh: true, level: doc.level })
-                  setNotice(`Gemini’s change was written to the Reformatted questions tab at ${stamp}, with the lines it changed highlighted in purple. Review the quizzes again before uploading.`)
+                  setNotice(`Gemini’s change was written to the Reformatted questions tab at ${stamp}, with the lines it changed highlighted in light orange. Review the quizzes again before uploading.`)
                 }} />
             )}
           </Step>

@@ -7,8 +7,14 @@ describe('highlight colours that mean something else', () => {
   it('ignores green and purple, from light to strong', () => {
     // Google Docs palette: light green 3, light green 1, green; light purple 3, purple, magenta.
     for (const c of ['#d9ead3', '#93c47d', '#00ff00', '#d9d2e9', '#9900ff', '#ff00ff']) expect(isWorkflowColor(hex(c))).toBe(true)
-    // The app's own Gemini purple.
+    // The purple of the app's Gemini tab before 0.4.
     expect(isWorkflowColor({ red: 0.91, green: 0.86, blue: 1 })).toBe(true)
+  })
+
+  it('ignores the light orange the app highlights Gemini’s changes with, but not other oranges', () => {
+    expect(isWorkflowColor({ red: 1, green: 0.84, blue: 0.68 })).toBe(true)
+    expect(isWorkflowColor({ red: 0.9999, green: 0.8392157, blue: 0.6784314 })).toBe(true) // #FFD6AD
+    for (const c of ['#fce5cd', '#f9cb9c', '#f6b26b', '#ff9900']) expect(isWorkflowColor(hex(c))).toBe(false)
   })
 
   it('ignores the yellow the app highlights its own changes with', () => {

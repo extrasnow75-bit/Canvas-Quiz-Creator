@@ -164,15 +164,15 @@ describe('the Revised by Gemini tab', () => {
   it('says it is Gemini’s, with the time stamp, and how it is highlighted', () => {
     const paras = out.text.split('\n')
     expect(paras[0]).toBe(`Reformatted questions — ${stampFor(when)}`)
-    expect(paras[1]).toMatch(/^Lines Gemini changed this time are highlighted in purple/)
+    expect(paras[1]).toMatch(/^Lines Gemini changed this time are highlighted in light orange/)
     expect(isAppHeaderLine(paras[0], true)).toBe(true)
     expect(isAppHeaderLine(paras[1], true)).toBe(true)
   })
 
-  it('highlights Gemini’s lines in purple, not yellow', () => {
+  it('highlights Gemini’s lines in light orange, not yellow', () => {
     const hl = (requests as any[]).filter((q) => q.updateTextStyle?.textStyle?.backgroundColor)
     expect(hl).toHaveLength(1)
-    expect(hl[0].updateTextStyle.textStyle.backgroundColor.color.rgbColor).toEqual({ red: 0.91, green: 0.86, blue: 1 })
+    expect(hl[0].updateTextStyle.textStyle.backgroundColor.color.rgbColor).toEqual({ red: 1, green: 0.84, blue: 0.68 })
   })
 })
 

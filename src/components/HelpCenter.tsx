@@ -364,7 +364,7 @@ export function HelpCenter({ isOpen, onClose, appVersion }: Props) {
               <h3 id="help-ai" className="m-0 mb-2 text-sm font-black text-gray-900">AI model used</h3>
               <p className="m-0">
                 <b className="text-gray-900">gemini-3.8-flash</b>, only when you ask for it: laying out questions the app’s rules could not fix,
-                and changes you describe in plain English. Its changes go into the <b className="text-gray-900">Reformatted questions</b> tab, highlighted in purple.
+                and changes you describe in plain English. Its changes go into the <b className="text-gray-900">Reformatted questions</b> tab, highlighted in light orange.
               </p>
             </div>
           </section>
